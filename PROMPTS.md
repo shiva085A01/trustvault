@@ -26,3 +26,7 @@
 ## 5. Dependency Ordering (`401` vs `403` on Anonymous Protected POSTs)
 - **Bug caught while designing authz matrix:** Placing `Depends(verify_csrf)` before `require_user` on protected POST routes caused unauthenticated requests without cookies to receive `403` (CSRF) instead of `401` (unauthenticated).
 - **Fix:** Added `require_authenticated_csrf` which orders `require_user` before `verify_csrf`, returning `401` for anonymous callers and `403` for authenticated CSRF tampering.
+
+## 6. Append-Only Trigger Blocking Integration Test Cleanup
+- **Issue:** Defining `audit_log_immutable_trg` on `BEFORE UPDATE OR DELETE OR TRUNCATE` (`FOR EACH STATEMENT`) also blocks `TRUNCATE TABLE audit_log` in `pytest` teardown between integration tests.
+- **Fix:** Test fixture isolation in `tests/integration/conftest.py` explicitly disables `audit_log_immutable_trg` only inside the test teardown `TRUNCATE` block and restores it in `finally:`.
