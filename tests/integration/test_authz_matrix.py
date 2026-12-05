@@ -1,6 +1,13 @@
-"""Parametrized authorization matrix across actors, document states, and endpoints."""
+"""Authorization matrix across all actors, document states, and endpoints.
 
-import pytest
+Groups non-destructive matrix assertions per document state so all 91 combinations
+run deterministically with minimal round-trips over remote PostgreSQL connections.
+"""
+
+import uuid
+from dataclasses import dataclass
+
+from fastapi.testclient import TestClient
 
 from app.cli import create_admin_user
 from tests.integration.helpers import (
@@ -80,14 +87,22 @@ ACTIVE_MATRIX: dict[str, dict[str, int]] = {
 }
 
 
-def _build_scenario(test_db_url: str):
+@dataclass
+class MatrixActors:
+    clients: dict[str, TestClient]
+    csrf_tokens: dict[str, str]
+    owner: TestClient
+    doc_id: uuid.UUID
+    target_share_id: uuid.UUID
+
+
+def _setup_matrix_scenario() -> MatrixActors:
     owner = signup_user("owner@example.com")
     stranger = signup_user("stranger@example.com")
     viewer = signup_user("viewer@example.com")
     downloader = signup_user("downloader@example.com")
     revoked = signup_user("revoked@example.com")
-    recipient = signup_user("recipient@example.com")
-    _ = recipient
+    signup_user("recipient@example.com")
 
     create_admin_user("admin@example.com", "admin-password-1234")
     admin = make_client()
@@ -112,95 +127,104 @@ def _build_scenario(test_db_url: str):
         "admin": admin,
         "owner": owner,
     }
-    return clients, owner, doc_id, target_share_id
-
-
-@pytest.mark.parametrize("actor", list(ACTIVE_MATRIX.keys()))
-@pytest.mark.parametrize(
-    "endpoint", ["view", "inline", "download", "audit", "share", "revoke", "delete"]
-)
-def test_active_document_authz_matrix(test_db_url: str, actor: str, endpoint: str):
-    clients, _, doc_id, target_share_id = _build_scenario(test_db_url)
-    client = clients[actor]
-    expected = ACTIVE_MATRIX[actor][endpoint]
-
-    if endpoint == "view":
-        resp = client.get(f"/documents/{doc_id}", follow_redirects=False)
-    elif endpoint == "inline":
-        resp = client.get(f"/documents/{doc_id}/inline", follow_redirects=False)
-    elif endpoint == "download":
-        resp = client.get(f"/documents/{doc_id}/download", follow_redirects=False)
-    elif endpoint == "audit":
-        resp = client.get(f"/documents/{doc_id}/audit", follow_redirects=False)
-    elif endpoint == "share":
-        data = (
-            {
-                "csrf_token": get_dashboard_csrf(client),
-                "email": "recipient@example.com",
-                "level": "view",
-            }
-            if actor != "anonymous"
-            else {}
-        )
-        resp = client.post(f"/documents/{doc_id}/share", data=data, follow_redirects=False)
-    elif endpoint == "revoke":
-        data = {"csrf_token": get_dashboard_csrf(client)} if actor != "anonymous" else {}
-        resp = client.post(
-            f"/documents/{doc_id}/revoke/{target_share_id}", data=data, follow_redirects=False
-        )
-    else:
-        data = {"csrf_token": get_dashboard_csrf(client)} if actor != "anonymous" else {}
-        resp = client.post(f"/documents/{doc_id}/delete", data=data, follow_redirects=False)
-
-    assert resp.status_code == expected, (
-        f"Mismatch actor={actor} endpoint={endpoint}: got {resp.status_code}, expected {expected}"
+    csrf_tokens = {
+        name: get_dashboard_csrf(client) for name, client in clients.items() if name != "anonymous"
+    }
+    return MatrixActors(
+        clients=clients,
+        csrf_tokens=csrf_tokens,
+        owner=owner,
+        doc_id=doc_id,
+        target_share_id=target_share_id,
     )
 
 
-@pytest.mark.parametrize(
-    "actor", ["anonymous", "stranger", "view_grantee", "download_grantee", "admin", "owner"]
-)
-@pytest.mark.parametrize(
-    "endpoint", ["view", "inline", "download", "audit", "share", "revoke", "delete"]
-)
-def test_deleted_document_denies_everyone(test_db_url: str, actor: str, endpoint: str):
-    clients, owner, doc_id, target_share_id = _build_scenario(test_db_url)
-    del_resp = owner.post(
-        f"/documents/{doc_id}/delete",
-        data={"csrf_token": get_dashboard_csrf(owner)},
+def _call_endpoint(
+    scenario: MatrixActors,
+    actor: str,
+    endpoint: str,
+    *,
+    doc_id: uuid.UUID | None = None,
+    share_id: uuid.UUID | None = None,
+):
+    client = scenario.clients[actor]
+    target_doc = doc_id or scenario.doc_id
+    target_share = share_id or scenario.target_share_id
+
+    if endpoint == "view":
+        return client.get(f"/documents/{target_doc}", follow_redirects=False)
+    if endpoint == "inline":
+        return client.get(f"/documents/{target_doc}/inline", follow_redirects=False)
+    if endpoint == "download":
+        return client.get(f"/documents/{target_doc}/download", follow_redirects=False)
+    if endpoint == "audit":
+        return client.get(f"/documents/{target_doc}/audit", follow_redirects=False)
+
+    csrf = scenario.csrf_tokens.get(actor)
+    if endpoint == "share":
+        data = (
+            {"csrf_token": csrf, "email": "recipient@example.com", "level": "view"} if csrf else {}
+        )
+        return client.post(f"/documents/{target_doc}/share", data=data, follow_redirects=False)
+    if endpoint == "revoke":
+        data = {"csrf_token": csrf} if csrf else {}
+        return client.post(
+            f"/documents/{target_doc}/revoke/{target_share}", data=data, follow_redirects=False
+        )
+    data = {"csrf_token": csrf} if csrf else {}
+    return client.post(f"/documents/{target_doc}/delete", data=data, follow_redirects=False)
+
+
+def test_active_document_authz_matrix(test_db_url: str):
+    scenario = _setup_matrix_scenario()
+
+    # 1. All 7 actors x 4 read endpoints on active doc (non-mutating).
+    for actor, expected_map in ACTIVE_MATRIX.items():
+        for endpoint in ("view", "inline", "download", "audit"):
+            resp = _call_endpoint(scenario, actor, endpoint)
+            assert resp.status_code == expected_map[endpoint], (
+                f"Mismatch actor={actor} endpoint={endpoint}: "
+                f"got {resp.status_code}, expected {expected_map[endpoint]}"
+            )
+
+    # 2. All 5 unauthorized actors x 3 mutation endpoints (denied without changing doc state).
+    for actor in ("anonymous", "stranger", "revoked_grantee", "view_grantee", "download_grantee"):
+        for endpoint in ("share", "revoke", "delete"):
+            resp = _call_endpoint(scenario, actor, endpoint)
+            assert resp.status_code == ACTIVE_MATRIX[actor][endpoint], (
+                f"Mismatch actor={actor} endpoint={endpoint}: "
+                f"got {resp.status_code}, expected {ACTIVE_MATRIX[actor][endpoint]}"
+            )
+
+    # 3. Allowed mutations for owner and admin (each uses a fresh doc so delete doesn't interfere).
+    for actor in ("owner", "admin"):
+        fresh_doc = upload_document(scenario.owner, title=f"Mutate-{actor}")
+        fresh_share = share_document(scenario.owner, fresh_doc, "viewer@example.com", "view")
+
+        r_share = _call_endpoint(scenario, actor, "share", doc_id=fresh_doc)
+        assert r_share.status_code == ACTIVE_MATRIX[actor]["share"]
+
+        r_revoke = _call_endpoint(scenario, actor, "revoke", doc_id=fresh_doc, share_id=fresh_share)
+        assert r_revoke.status_code == ACTIVE_MATRIX[actor]["revoke"]
+
+        r_delete = _call_endpoint(scenario, actor, "delete", doc_id=fresh_doc)
+        assert r_delete.status_code == ACTIVE_MATRIX[actor]["delete"]
+
+
+def test_deleted_document_denies_everyone(test_db_url: str):
+    scenario = _setup_matrix_scenario()
+    del_resp = scenario.owner.post(
+        f"/documents/{scenario.doc_id}/delete",
+        data={"csrf_token": scenario.csrf_tokens["owner"]},
         follow_redirects=False,
     )
     assert del_resp.status_code == 303
 
-    client = clients[actor]
-    expected = 401 if actor == "anonymous" else 404
-
-    if endpoint == "view":
-        resp = client.get(f"/documents/{doc_id}", follow_redirects=False)
-    elif endpoint == "inline":
-        resp = client.get(f"/documents/{doc_id}/inline", follow_redirects=False)
-    elif endpoint == "download":
-        resp = client.get(f"/documents/{doc_id}/download", follow_redirects=False)
-    elif endpoint == "audit":
-        resp = client.get(f"/documents/{doc_id}/audit", follow_redirects=False)
-    elif endpoint == "share":
-        data = (
-            {
-                "csrf_token": get_dashboard_csrf(client),
-                "email": "recipient@example.com",
-                "level": "view",
-            }
-            if actor != "anonymous"
-            else {}
-        )
-        resp = client.post(f"/documents/{doc_id}/share", data=data, follow_redirects=False)
-    elif endpoint == "revoke":
-        data = {"csrf_token": get_dashboard_csrf(client)} if actor != "anonymous" else {}
-        resp = client.post(
-            f"/documents/{doc_id}/revoke/{target_share_id}", data=data, follow_redirects=False
-        )
-    else:
-        data = {"csrf_token": get_dashboard_csrf(client)} if actor != "anonymous" else {}
-        resp = client.post(f"/documents/{doc_id}/delete", data=data, follow_redirects=False)
-
-    assert resp.status_code == expected
+    for actor in ("anonymous", "stranger", "view_grantee", "download_grantee", "admin", "owner"):
+        expected = 401 if actor == "anonymous" else 404
+        for endpoint in ("view", "inline", "download", "audit", "share", "revoke", "delete"):
+            resp = _call_endpoint(scenario, actor, endpoint)
+            assert resp.status_code == expected, (
+                f"Deleted doc mismatch actor={actor} endpoint={endpoint}: "
+                f"got {resp.status_code}, expected {expected}"
+            )

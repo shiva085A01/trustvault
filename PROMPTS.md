@@ -34,3 +34,7 @@
 ## 7. Missing `qualname` in `alembic.ini` & Neon Pooled vs Direct URLs
 - **Bug caught running `alembic upgrade head` against live Neon:** `logging.config.fileConfig` failed with `KeyError: 'qualname'` because `[logger_sqlalchemy]` and `[logger_alembic]` in `alembic.ini` lacked `qualname` fields. Also, initial `app/config.py` only loaded `.env` (missing Neon's `.env.local`) and pointed Alembic at the pooled `DATABASE_URL` instead of `DATABASE_URL_UNPOOLED`.
 - **Fix:** Added `qualname = sqlalchemy.engine` and `qualname = alembic` to `alembic.ini`, updated `app/config.py` to load `.env.local` before `.env`, and wired `migrations/env.py` to prefer `DATABASE_URL_UNPOOLED` while keeping pooled `DATABASE_URL` with `pool_recycle=300` for runtime requests.
+
+## 8. Postgres 16+/Neon `SET LOCAL ROLE` Membership in Least-Privilege Audit Test
+- **Bug caught running `pytest` against Neon:** `test_g5_db_trigger_and_restricted_role_block_update_delete_truncate` failed with `permission denied to set role "tv_ro_test_role"` because on Postgres 16+/Neon non-superuser roles cannot `SET LOCAL ROLE` to a newly created role without explicit membership, and a bare `try...finally` was also masking that error if unhandled.
+- **Fix:** Explicitly granted `tv_ro_test_role` membership to `current_user` (`EXECUTE format('GRANT tv_ro_test_role TO %I', current_user)`) and removed the masking `try...finally` so any real privilege setup error fails loudly, while asserting that both the restricted role AND the table owner trigger block `UPDATE`/`DELETE`/`TRUNCATE` on `audit_log`.

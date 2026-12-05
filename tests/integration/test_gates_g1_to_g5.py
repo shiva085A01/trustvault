@@ -289,23 +289,23 @@ def test_g5_db_trigger_and_restricted_role_block_update_delete_truncate(db_sessi
             db_session.execute(text(stmt))
         db_session.rollback()
 
-    # Verify least-privilege app role grants (SELECT + INSERT on audit_log) if CREATEROLE works.
-    try:
-        db_session.execute(
-            text(
-                "DO $$ BEGIN "
-                "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tv_ro_test_role') THEN "
-                "CREATE ROLE tv_ro_test_role NOLOGIN; "
-                "END IF; END $$;"
-            )
+    # Verify least-privilege app role grants (SELECT + INSERT on audit_log).
+    db_session.execute(
+        text(
+            "DO $$ BEGIN "
+            "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tv_ro_test_role') THEN "
+            "CREATE ROLE tv_ro_test_role NOLOGIN; "
+            "END IF; "
+            "EXECUTE format('GRANT tv_ro_test_role TO %I', current_user); "
+            "END $$;"
         )
-        db_session.execute(text("REVOKE ALL ON TABLE audit_log FROM tv_ro_test_role"))
-        db_session.execute(text("GRANT SELECT, INSERT ON TABLE audit_log TO tv_ro_test_role"))
-        db_session.execute(text("SET LOCAL ROLE tv_ro_test_role"))
-        with pytest.raises((ProgrammingError, DBAPIError)):
-            db_session.execute(text("DELETE FROM audit_log"))
-    finally:
-        db_session.rollback()
+    )
+    db_session.execute(text("REVOKE ALL ON TABLE audit_log FROM tv_ro_test_role"))
+    db_session.execute(text("GRANT SELECT, INSERT ON TABLE audit_log TO tv_ro_test_role"))
+    db_session.execute(text("SET LOCAL ROLE tv_ro_test_role"))
+    with pytest.raises((ProgrammingError, DBAPIError)):
+        db_session.execute(text("DELETE FROM audit_log"))
+    db_session.rollback()
 
 
 def test_g5_tampered_row_detected_by_verify_endpoint_and_ui(db_session: Session):

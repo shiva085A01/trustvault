@@ -120,8 +120,7 @@ Visit `http://127.0.0.1:8000` (health endpoint at `/healthz`).
 
 ## Current Status & Honest Gaps
 
-- Implemented and verified via `ruff` and `pytest tests/unit` (77 unit & route-coverage checks): config guards (including `.env.local` and Neon pooled vs `DATABASE_URL_UNPOOLED` routing), Argon2id auth, hashed sessions, CSRF, rate limiter, central `authorize()` policy, file/magic-byte validator, canonical audit hash chain, all FastAPI routes, Jinja2 templates, `scripts/attack.py`, `THREATS.md`, and GitHub Actions CI.
-- Verified against Neon (`production` branch): `neon deploy` populated `.env.local`, `alembic upgrade head` applied `0001_initial_schema` over `DATABASE_URL_UNPOOLED`, and `GET /healthz` returned `200 {"status": "ok", "db": "ok"}`.
-- **Pending external/isolated setup:**
-  - Running the destructive Postgres integration suite (`pytest tests/integration/*`, which truncates tables between tests) against an isolated Neon test branch (`TEST_DATABASE_URL`) rather than `production`.
-  - Pushing to a private GitHub repo, deploying to Render, and recording live `scripts/attack.py` output, audit head hash, and demo video/GIF.
+- Implemented and verified across **96 tests** (`pytest -v`: 77 unit/route-coverage tests + 19 integration/matrix/gate suites covering 91 authorization matrix combinations and G1–G5 gates against a Neon `test` branch) plus `ruff check .` / `ruff format --check .`: config guards (including `.env.local` and Neon pooled vs `DATABASE_URL_UNPOOLED` routing), Argon2id auth, hashed sessions, CSRF, rate limiter, central `authorize()` policy with `FOR SHARE` revoke locking, file/magic-byte validator, canonical audit hash chain + Postgres trigger, all FastAPI routes, Jinja2 templates, `scripts/attack.py` (**9/9 checks passed** against a local `uvicorn` instance backed by Neon `test` branch), `THREATS.md`, and GitHub Actions CI.
+- Verified against Neon `production` branch: `neon deploy` populated `.env.local`, `alembic upgrade head` applied `0001_initial_schema` over `DATABASE_URL_UNPOOLED`, and `GET /healthz` returned `200 {"status": "ok", "db": "ok"}`.
+- **Pending external deployment:**
+  - Pushing to a private GitHub repo, deploying to Render, running `scripts/attack.py` against the live Render URL, recording the live audit head hash + demo video/GIF, and deleting/rotating the temporary `test` Neon branch credentials.
