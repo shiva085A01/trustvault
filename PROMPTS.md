@@ -30,3 +30,7 @@
 ## 6. Append-Only Trigger Blocking Integration Test Cleanup
 - **Issue:** Defining `audit_log_immutable_trg` on `BEFORE UPDATE OR DELETE OR TRUNCATE` (`FOR EACH STATEMENT`) also blocks `TRUNCATE TABLE audit_log` in `pytest` teardown between integration tests.
 - **Fix:** Test fixture isolation in `tests/integration/conftest.py` explicitly disables `audit_log_immutable_trg` only inside the test teardown `TRUNCATE` block and restores it in `finally:`.
+
+## 7. Missing `qualname` in `alembic.ini` & Neon Pooled vs Direct URLs
+- **Bug caught running `alembic upgrade head` against live Neon:** `logging.config.fileConfig` failed with `KeyError: 'qualname'` because `[logger_sqlalchemy]` and `[logger_alembic]` in `alembic.ini` lacked `qualname` fields. Also, initial `app/config.py` only loaded `.env` (missing Neon's `.env.local`) and pointed Alembic at the pooled `DATABASE_URL` instead of `DATABASE_URL_UNPOOLED`.
+- **Fix:** Added `qualname = sqlalchemy.engine` and `qualname = alembic` to `alembic.ini`, updated `app/config.py` to load `.env.local` before `.env`, and wired `migrations/env.py` to prefer `DATABASE_URL_UNPOOLED` while keeping pooled `DATABASE_URL` with `pool_recycle=300` for runtime requests.
