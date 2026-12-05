@@ -42,12 +42,8 @@ def resolve_csrf_scope(request: Request) -> str | None:
     return None
 
 
-def ensure_anon_csrf_scope(request: Request, response: Response, settings: Settings) -> str:
-    """Ensure anonymous pages (login/signup) have a pre-auth CSRF cookie scope."""
-    existing = resolve_csrf_scope(request)
-    if existing:
-        return existing
-    anon_nonce = secrets.token_urlsafe(16)
+def issue_anon_csrf_cookie(response: Response, anon_nonce: str, settings: Settings) -> None:
+    """Attach the pre-auth anonymous CSRF cookie to a rendered login/signup page."""
     response.set_cookie(
         key=ANON_CSRF_COOKIE_NAME,
         value=anon_nonce,
@@ -57,4 +53,3 @@ def ensure_anon_csrf_scope(request: Request, response: Response, settings: Setti
         samesite="lax",
         path="/",
     )
-    return f"anon:{anon_nonce}"

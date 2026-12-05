@@ -16,3 +16,13 @@
 ## 3. Sandboxed Inline View vs `X-Frame-Options: DENY`
 - **Issue:** Applying global `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` to every response breaks embedding `/documents/{id}/inline` inside an `<iframe>` on `/documents/{id}` in a real browser.
 - **Fix:** Keep `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every HTML/API route, while `/documents/{id}/inline` specifically sets `Content-Security-Policy: sandbox; frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN` plus `Cache-Control: no-store`.
+
+## 4. Double-Rendered Template `Content-Length` & Starlette `Jinja2Templates` API
+- **Bugs caught during review & tests:**
+  1. An early draft of `app/web.py` rendered `TemplateResponse` twice and copied `headers=dict(response.headers)` across renders, which would have kept the first render's shorter `Content-Length` header on the second response.
+  2. `tests/unit/test_route_coverage.py` crashed on import with `TypeError: Jinja2Templates.__init__() got an unexpected keyword argument 'autoescape'` in Starlette `1.10.0`.
+- **Fix:** Resolved the anonymous CSRF scope before rendering `TemplateResponse` once, and constructed an explicit `jinja2.Environment(..., autoescape=select_autoescape(["html", "xml"], default=True))` passed to `Jinja2Templates(env=...)`.
+
+## 5. Dependency Ordering (`401` vs `403` on Anonymous Protected POSTs)
+- **Bug caught while designing authz matrix:** Placing `Depends(verify_csrf)` before `require_user` on protected POST routes caused unauthenticated requests without cookies to receive `403` (CSRF) instead of `401` (unauthenticated).
+- **Fix:** Added `require_authenticated_csrf` which orders `require_user` before `verify_csrf`, returning `401` for anonymous callers and `403` for authenticated CSRF tampering.

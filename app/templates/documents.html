@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}My Documents — TrustVault{% endblock %}
+{% block content %}
+<h1>My Documents</h1>
+
+{% if error %}
+  <div class="alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="card">
+  <h2>Upload Document</h2>
+  <p class="muted">Private by default (owner only). Allowed types: pdf, png, jpg, txt, csv, json, docx, xlsx, zip (max 10 MB).</p>
+  <form method="post" action="/documents/upload" enctype="multipart/form-data" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="text" name="title" placeholder="Title (optional)" maxlength="200">
+    <input type="file" name="file" required>
+    <button type="submit">Upload</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Owned by Me ({{ owned_docs|length }})</h2>
+  {% if owned_docs %}
+    <table>
+      <thead>
+        <tr>
+          <th>Document</th>
+          <th>Actions</th>
+          <th>Active Shares</th>
+          <th>Share with User</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for doc in owned_docs %}
+        <tr>
+          <td>
+            <strong>{{ doc.title }}</strong><br>
+            <span class="muted">{{ doc.filename }} ({{ doc.size }} bytes, {{ doc.mime }})</span><br>
+            <code>{{ doc.id }}</code>
+          </td>
+          <td>
+            <div class="inline-form">
+              <a class="btn" href="/documents/{{ doc.id }}">View</a>
+              <a class="btn btn-secondary" href="/documents/{{ doc.id }}/download">Download</a>
+              <a class="btn btn-secondary" href="/documents/{{ doc.id }}/audit">Audit</a>
+              <form method="post" action="/documents/{{ doc.id }}/delete" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn-danger">Delete</button>
+              </form>
+            </div>
+          </td>
+          <td>
+            {% set doc_shares = shares_by_doc.get(doc.id, []) %}
+            {% if doc_shares %}
+              {% for sh in doc_shares %}
+                <div style="margin-bottom: 0.35rem;">
+                  <span>{{ sh.grantee_email }}</span>
+                  <span class="badge">{{ sh.level }}</span>
+                  <form method="post" action="/documents/{{ doc.id }}/revoke/{{ sh.id }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn-danger">Revoke</button>
+                  </form>
+                </div>
+              {% endfor %}
+            {% else %}
+              <span class="muted">Private</span>
+            {% endif %}
+          </td>
+          <td>
+            <form method="post" action="/documents/{{ doc.id }}/share" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="email" name="email" placeholder="user@example.com" required>
+              <select name="level">
+                <option value="view">view</option>
+                <option value="download">download</option>
+              </select>
+              <button type="submit">Share</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No owned documents yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Shared with Me ({{ shared_with_me|length }})</h2>
+  {% if shared_with_me %}
+    <table>
+      <thead>
+        <tr>
+          <th>Document</th>
+          <th>Owner</th>
+          <th>Granted Level</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in shared_with_me %}
+        <tr>
+          <td>
+            <strong>{{ item.title }}</strong><br>
+            <span class="muted">{{ item.filename }} ({{ item.size }} bytes)</span><br>
+            <code>{{ item.id }}</code>
+          </td>
+          <td>{{ item.owner_email }}</td>
+          <td><span class="badge">{{ item.level }}</span></td>
+          <td>
+            <div class="inline-form">
+              <a class="btn" href="/documents/{{ item.id }}">View</a>
+              {% if item.level == "download" %}
+                <a class="btn btn-secondary" href="/documents/{{ item.id }}/download">Download</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No documents have been shared with you.</p>
+  {% endif %}
+</div>
+
+{% if current_user.is_admin %}
+<div class="card">
+  <h2>Admin Governance (Metadata Only — Least Privilege)</h2>
+  <p class="muted">Admins can inspect audit logs or delete policy-violating documents, but cannot read file bytes unless explicitly shared.</p>
+  {% if admin_docs %}
+    <table>
+      <thead>
+        <tr>
+          <th>Document</th>
+          <th>Owner</th>
+          <th>Governance</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for doc in admin_docs %}
+        <tr>
+          <td><strong>{{ doc.title }}</strong> (<code>{{ doc.id }}</code>)</td>
+          <td>{{ doc.owner_email }}</td>
+          <td>
+            <div class="inline-form">
+              <a class="btn btn-secondary" href="/documents/{{ doc.id }}/audit">Audit</a>
+              <form method="post" action="/documents/{{ doc.id }}/delete" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn-danger">Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No other users' documents.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

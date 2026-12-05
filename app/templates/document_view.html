@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.title }} — TrustVault{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ doc.title }}</h1>
+  <p class="muted">
+    Filename: <code>{{ doc.filename }}</code> |
+    Type: <code>{{ doc.mime }}</code> |
+    Size: {{ doc.size }} bytes |
+    SHA-256: <code>{{ doc.sha256[:16] }}...</code>
+  </p>
+  <div class="inline-form" style="margin-bottom: 1rem;">
+    <a class="btn btn-secondary" href="/documents">Back to My Documents</a>
+    {% if can_download %}
+      <a class="btn" href="/documents/{{ doc.id }}/download">Download Attachment</a>
+    {% else %}
+      <span class="badge badge-warn">View-only access (download disabled)</span>
+    {% endif %}
+  </div>
+
+  {% if text_preview is not none %}
+    <h3>Text Preview</h3>
+    <pre class="doc-text">{{ text_preview }}</pre>
+  {% elif is_image %}
+    <h3>Image Preview</h3>
+    <img src="/documents/{{ doc.id }}/inline" alt="{{ doc.title }}" style="max-width: 100%; border: 1px solid var(--border); border-radius: 6px;">
+  {% elif is_pdf %}
+    <h3>Sandboxed PDF Preview</h3>
+    <iframe src="/documents/{{ doc.id }}/inline" title="{{ doc.title }}" style="width: 100%; height: 640px; border: 1px solid var(--border); border-radius: 6px; background: #fff;"></iframe>
+  {% else %}
+    <p class="muted">Inline preview is disabled for this file type for security. Download is required to inspect contents.</p>
+  {% endif %}
+</div>
+{% endblock %}

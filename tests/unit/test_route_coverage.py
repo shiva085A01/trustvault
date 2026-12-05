@@ -1,0 +1,73 @@
+"""Route coverage and security header tests (introspects the entire FastAPI app)."""
+
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from app.auth.dependencies import require_admin, require_user, verify_csrf
+from app.db import get_db
+from app.main import app
+
+PUBLIC_ALLOWLIST = {
+    ("/", "GET"),
+    ("/healthz", "GET"),
+    ("/login", "GET"),
+    ("/login", "POST"),
+    ("/signup", "GET"),
+    ("/signup", "POST"),
+}
+
+
+def _collect_dependency_calls(dependant) -> list:
+    calls = []
+    for dep in dependant.dependencies:
+        if dep.call is not None:
+            calls.append(dep.call)
+        calls.extend(_collect_dependency_calls(dep))
+    return calls
+
+
+def test_every_non_public_route_enforces_auth_or_authz():
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        dep_calls = _collect_dependency_calls(route.dependant)
+        has_authz = any(
+            call in {require_user, require_admin} or hasattr(call, "_tv_authz_action")
+            for call in dep_calls
+        )
+        has_doc_authz = any(hasattr(call, "_tv_authz_action") for call in dep_calls)
+        has_csrf = verify_csrf in dep_calls
+
+        for method in route.methods or set():
+            if method in {"HEAD", "OPTIONS"}:
+                continue
+            key = (route.path, method)
+            if key not in PUBLIC_ALLOWLIST:
+                assert has_authz, f"Protected route {key} lacks require_user/require_doc_access!"
+            if "{doc_id}" in route.path:
+                assert has_doc_authz, f"Document route {key} bypasses central authorize()!"
+            if method in {"POST", "PUT", "PATCH", "DELETE"}:
+                assert has_csrf, f"State-changing route {key} lacks verify_csrf!"
+
+
+def test_security_headers_and_unauthenticated_401():
+    def _no_db():
+        yield None
+
+    app.dependency_overrides[get_db] = _no_db
+    try:
+        client = TestClient(app)
+
+        login_resp = client.get("/login")
+        assert login_resp.status_code == 200
+        assert login_resp.headers["x-frame-options"] == "DENY"
+        assert login_resp.headers["x-content-type-options"] == "nosniff"
+        assert login_resp.headers["referrer-policy"] == "no-referrer"
+        assert "script-src 'none'" in login_resp.headers["content-security-policy"]
+        assert "no-store" in login_resp.headers["cache-control"]
+
+        # Unauthenticated request without session cookie must fail closed with 401.
+        docs_resp = client.get("/documents")
+        assert docs_resp.status_code == 401
+    finally:
+        app.dependency_overrides.clear()

@@ -77,3 +77,11 @@ async def verify_csrf(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid or missing CSRF token.",
         )
+
+
+def require_authenticated_csrf(
+    _: User = Depends(require_user),
+    __: None = Depends(verify_csrf),
+) -> None:
+    """Enforce authentication (401) before CSRF verification (403) on protected POSTs."""
+    return None
