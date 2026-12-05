@@ -118,9 +118,33 @@ Visit `http://127.0.0.1:8000` (health endpoint at `/healthz`).
 
 ---
 
+## Live Deployment & Red-Team Evidence
+
+- **Live URL:** `https://trustvault-bdpx.onrender.com` (`/healthz` verified `200 {"status":"ok","db":"ok"}`)
+- **Audit head hash at verification (`seq=14`):** `43e3f7cfcd757b65265885953c9aeb492daef556db0f29032302752b394dda5b`
+
+```text
+$ .\.venv\Scripts\python.exe scripts\attack.py https://trustvault-bdpx.onrender.com
+[PASS] Health check + DB: HTTP 200 {"status":"ok","db":"ok"}
+[PASS] Anonymous forced browsing: HTTP 401
+[PASS] Tampered session cookie: HTTP 401
+[PASS] IDOR & UUID guessing uniform 404: idor=404, guess=404
+[PASS] Missing CSRF rejected: HTTP 403
+[PASS] View-only blocks download & delete: view=200, download=403, delete=403
+[PASS] Immediate revoke kills old link/id: revoke=303, post_view=404, post_dl=404
+[PASS] Body document_id tampering rejected: HTTP 400
+[PASS] Audit hash chain verified: HTTP 200 {"valid":true,"broken_seq":null,"head_hash":"43e3f7cfcd757b65265885953c9aeb492daef556db0f29032302752b394dda5b","total_entries":14,"reason":null}
+
+Summary: 9/9 checks passed.
+```
+
+---
+
 ## Current Status & Honest Gaps
 
-- Implemented and verified across **96 tests** (`pytest -v`: 77 unit/route-coverage tests + 19 integration/matrix/gate suites covering 91 authorization matrix combinations and G1–G5 gates against a Neon `test` branch) plus `ruff check .` / `ruff format --check .`: config guards (including `.env.local` and Neon pooled vs `DATABASE_URL_UNPOOLED` routing), Argon2id auth, hashed sessions, CSRF, rate limiter, central `authorize()` policy with `FOR SHARE` revoke locking, file/magic-byte validator, canonical audit hash chain + Postgres trigger, all FastAPI routes, Jinja2 templates, `scripts/attack.py` (**9/9 checks passed** against a local `uvicorn` instance backed by Neon `test` branch), `THREATS.md`, and GitHub Actions CI.
-- Verified against Neon `production` branch: `neon deploy` populated `.env.local`, `alembic upgrade head` applied `0001_initial_schema` over `DATABASE_URL_UNPOOLED`, and `GET /healthz` returned `200 {"status": "ok", "db": "ok"}`.
-- **Pending external deployment:**
-  - Pushing to a private GitHub repo, deploying to Render, running `scripts/attack.py` against the live Render URL, recording the live audit head hash + demo video/GIF, and deleting/rotating the temporary `test` Neon branch credentials.
+- Implemented and verified across **96 tests** (`pytest -v`: 77 unit/route-coverage tests + 19 integration suites covering the 91-case authorization matrix and G1–G5 gates against a Neon `test` branch) plus `ruff check .` and `ruff format --check .`.
+- Deployed to Render (`https://trustvault-bdpx.onrender.com`) backed by Neon Lakebase Postgres (`production` branch) with `0001_initial_schema` migrated and `scripts/attack.py` passing **9/9 checks** against the live URL.
+- **Pending / remaining before final lock (`Fri 11 Dec 2026, 9:00 AM IST`):**
+  - Short demo GIF/video walkthrough and fresh-device incognito browser smoke test.
+  - Adding an external keep-alive `GET` ping on `/healthz` so Render's free tier stays warm for judges.
+  - Flipping the GitHub repository from Private to Public just before the deadline.
