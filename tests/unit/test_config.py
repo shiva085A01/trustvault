@@ -31,3 +31,16 @@ def test_production_requires_strong_secret_key(monkeypatch: pytest.MonkeyPatch):
     settings = get_settings()
     assert settings.cookie_secure is True
     clear_settings_cache()
+
+
+def test_direct_database_url_prefers_unpooled_for_migrations(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@ep-pooler.neon.tech/neondb")
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://user:pass@ep-direct.neon.tech/neondb")
+    clear_settings_cache()
+    settings = get_settings()
+    assert settings.app_database_url == "postgresql+psycopg://user:pass@ep-pooler.neon.tech/neondb"
+    assert (
+        settings.direct_database_url == "postgresql+psycopg://user:pass@ep-direct.neon.tech/neondb"
+    )
+    clear_settings_cache()

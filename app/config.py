@@ -7,10 +7,14 @@ Refuses to start in production if SECRET_KEY is missing, weak, or left at placeh
 import os
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+_ROOT_DIR = Path(__file__).resolve().parent.parent
+# Load Neon CLI `.env.local` first, then `.env` fallback, without overriding shell/CI env vars.
+load_dotenv(_ROOT_DIR / ".env.local", override=False)
+load_dotenv(_ROOT_DIR / ".env", override=False)
 
 _PLACEHOLDER_SECRET = "replace-with-32-plus-bytes-random-hex"  # noqa: S105
 _DEV_FALLBACK_SECRET = "dev-only-insecure-secret-do-not-use-in-production-32b"  # noqa: S105
@@ -30,6 +34,7 @@ class Settings:
     app_env: str
     secret_key: str
     database_url: str
+    direct_database_url: str
     app_database_url: str
     test_database_url: str
     session_ttl_hours: int
@@ -64,6 +69,10 @@ def get_settings() -> Settings:
     raw_db_url = os.getenv("DATABASE_URL", "").strip()
     database_url = normalize_database_url(raw_db_url) if raw_db_url else ""
 
+    # Neon recommends direct (non-pooled) connections for Alembic schema migrations.
+    raw_direct_url = os.getenv("DATABASE_URL_UNPOOLED", "").strip()
+    direct_database_url = normalize_database_url(raw_direct_url) if raw_direct_url else database_url
+
     raw_app_db_url = os.getenv("APP_DATABASE_URL", "").strip()
     app_database_url = normalize_database_url(raw_app_db_url) if raw_app_db_url else database_url
 
@@ -76,6 +85,7 @@ def get_settings() -> Settings:
         app_env=app_env,
         secret_key=secret_key,
         database_url=database_url,
+        direct_database_url=direct_database_url,
         app_database_url=app_database_url,
         test_database_url=test_database_url,
         session_ttl_hours=int(os.getenv("SESSION_TTL_HOURS", "24")),

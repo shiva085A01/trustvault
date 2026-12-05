@@ -22,9 +22,11 @@ def _resolve_url() -> str:
     if configured:
         return normalize_database_url(configured)
     settings = get_settings()
-    if not settings.database_url:
-        raise RuntimeError("DATABASE_URL must be set to run Alembic migrations.")
-    return settings.database_url
+    if not settings.direct_database_url:
+        raise RuntimeError(
+            "DATABASE_URL_UNPOOLED or DATABASE_URL must be set to run Alembic migrations."
+        )
+    return settings.direct_database_url
 
 
 def run_migrations_offline() -> None:

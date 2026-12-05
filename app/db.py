@@ -25,7 +25,12 @@ def configure_database(database_url: str) -> tuple[Engine, sessionmaker[Session]
         )
     if _engine is not None:
         _engine.dispose()
-    _engine = create_engine(database_url, pool_pre_ping=True, future=True)
+    _engine = create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        future=True,
+    )
     _session_factory = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
     return _engine, _session_factory
 
