@@ -1,15 +1,20 @@
 """Integration tests directly proving Hard Gates G1-G5 and THREATS.md defences."""
 
+import threading
+import time
 import uuid
+from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from app.audit import verify_audit_chain
+from app.authz import AuthzAction, authorize
 from app.cli import create_admin_user
-from app.models import AuditLog, AuditOutcome
+from app.db import get_session_factory
+from app.models import AuditLog, AuditOutcome, Share, User
 from tests.integration.helpers import (
     get_dashboard_csrf,
     login_user,
@@ -57,6 +62,38 @@ def test_g2_immediate_revocation_on_every_path():
     assert grantee.get(f"/documents/{doc_id}").status_code == 404
     assert grantee.get(f"/documents/{doc_id}/inline").status_code == 404
     assert grantee.get(f"/documents/{doc_id}/download").status_code == 404
+
+
+def test_g2_concurrent_revoke_blocks_download_via_row_lock(db_session: Session):
+    owner = signup_user("owner@example.com")
+    signup_user("grantee@example.com")
+    doc_id = upload_document(owner, title="Race Contract", content=b"race-safe")
+    share_id = share_document(owner, doc_id, "grantee@example.com", "download")
+    grantee_user = db_session.execute(
+        select(User).where(User.email == "grantee@example.com")
+    ).scalar_one()
+
+    factory = get_session_factory()
+    # Session 1 holds row lock on the active Share row during revoke before commit.
+    with factory() as s1:
+        s1.execute(update(Share).where(Share.id == share_id).values(revoked_at=datetime.now(UTC)))
+        decision_box: list[tuple[bool, int]] = []
+        started = threading.Event()
+
+        def _reader() -> None:
+            with factory() as s2:
+                started.set()
+                dec = authorize(s2, grantee_user, doc_id, AuthzAction.DOWNLOAD)
+                decision_box.append((dec.allowed, dec.status_code))
+
+        t = threading.Thread(target=_reader, daemon=True)
+        t.start()
+        started.wait(timeout=2.0)
+        time.sleep(0.1)
+        s1.commit()
+        t.join(timeout=5.0)
+
+    assert decision_box == [(False, 404)]
 
 
 def test_g3_view_only_cannot_download_and_safe_headers():

@@ -193,12 +193,15 @@ def authorize(
 
     active_share_level: ShareLevel | None = None
     if user is not None and doc_snapshot is not None and doc_snapshot.deleted_at is None:
+        # FOR SHARE serializes concurrent read/download checks with row-level revoke updates.
         active_share_level = db.execute(
-            select(Share.level).where(
+            select(Share.level)
+            .where(
                 Share.document_id == document_id,
                 Share.grantee_id == user.id,
                 Share.revoked_at.is_(None),
             )
+            .with_for_update(read=True)
         ).scalar_one_or_none()
 
     actor = Actor(id=user.id, is_admin=user.is_admin) if user is not None else None
