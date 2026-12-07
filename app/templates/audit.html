@@ -36,7 +36,7 @@
       {% for entry in entries %}
         <tr>
           <td>{{ entry.seq }}</td>
-          <td><code>{{ entry.ts.strftime("%Y-%m-%d %H:%M:%S") }}</code></td>
+          <td><code>{{ entry.ts | utc_time }}</code></td>
           <td>{{ email_map.get(entry.actor_id, entry.actor_id or "anonymous") }}</td>
           <td><code>{{ entry.action }}</code></td>
           <td>

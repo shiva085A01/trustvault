@@ -1,6 +1,7 @@
 """Jinja2 template rendering and shared request context helpers."""
 
 import secrets
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import Request, Response
@@ -18,6 +19,13 @@ _jinja_env = Environment(
     autoescape=select_autoescape(["html", "xml"], default=True),
 )
 templates = Jinja2Templates(env=_jinja_env)
+
+
+def utc_time(value: datetime) -> str:
+    return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+_jinja_env.filters["utc_time"] = utc_time
 
 
 def render_template(
@@ -56,8 +64,5 @@ def render_template(
 
 
 def client_ip_from_request(request: Request) -> str:
-    """Return client IP (first forwarded IP behind reverse proxy, else socket peer)."""
-    forwarded = request.headers.get("x-forwarded-for", "").strip()
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """Use the peer address resolved by the ASGI server's trusted proxy configuration."""
     return request.client.host if request.client else "unknown"

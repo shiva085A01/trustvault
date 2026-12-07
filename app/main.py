@@ -3,7 +3,9 @@
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 
+from app.audit import audit_denial
 from app.auth.dependencies import get_optional_user
 from app.db import get_session_factory
 from app.routes import audit, documents, pages, shares
@@ -33,6 +35,8 @@ def create_app() -> FastAPI:
     @application.middleware("http")
     async def security_headers_middleware(request: Request, call_next) -> Response:
         response = await call_next(request)
+        if 400 <= response.status_code < 500:
+            await run_in_threadpool(audit_denial, request, response.status_code)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Frame-Options", "DENY")

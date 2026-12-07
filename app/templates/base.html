@@ -45,6 +45,7 @@
       border-radius: 8px;
       padding: 1.25rem;
       margin-bottom: 1.25rem;
+      overflow-x: auto;
     }
     h1, h2, h3 { margin-top: 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
@@ -100,7 +101,8 @@
     .badge-warn { color: var(--warn); border-color: var(--warn); }
     .muted { color: var(--muted); font-size: 0.88rem; }
     .inline-form { display: inline-flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; overflow-wrap: anywhere; }
+    td code { overflow-wrap: normal; }
     pre.doc-text {
       background: var(--bg);
       border: 1px solid var(--border);

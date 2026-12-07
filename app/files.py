@@ -83,12 +83,16 @@ def _verify_magic_bytes(canonical_mime: str, content: bytes) -> None:
     elif canonical_mime == "image/jpeg":
         if not content.startswith(b"\xff\xd8\xff"):
             raise FileValidationError("File content does not match JPEG header.")
-    elif canonical_mime == "text/plain":
+    elif canonical_mime in {"text/plain", "text/csv", "application/json"}:
         try:
             content.decode("utf-8")
         except UnicodeDecodeError as exc:
-            raise FileValidationError("Plain text uploads must be valid UTF-8.") from exc
-    elif canonical_mime == "application/zip":
+            raise FileValidationError("Text uploads must be valid UTF-8.") from exc
+    elif canonical_mime in {
+        "application/zip",
+        ALLOWED_EXTENSIONS[".docx"],
+        ALLOWED_EXTENSIONS[".xlsx"],
+    }:
         if not content.startswith((b"PK\x03\x04", b"PK\x05\x06")):
             raise FileValidationError("File content does not match ZIP header.")
 

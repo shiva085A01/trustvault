@@ -1,6 +1,6 @@
 """Route coverage and security header tests (introspects the entire FastAPI app)."""
 
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 
 from app.auth.dependencies import require_admin, require_user, verify_csrf
@@ -27,9 +27,9 @@ def _collect_dependency_calls(dependant) -> list:
 
 
 def test_every_non_public_route_enforces_auth_or_authz():
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue
+    inspected = set()
+    for route in iter_route_contexts(app.routes):
+        assert isinstance(route.original_route, APIRoute), f"Review security for {route.path}"
         dep_calls = _collect_dependency_calls(route.dependant)
         has_authz = any(
             call in {require_user, require_admin} or hasattr(call, "_tv_authz_action")
@@ -42,12 +42,15 @@ def test_every_non_public_route_enforces_auth_or_authz():
             if method in {"HEAD", "OPTIONS"}:
                 continue
             key = (route.path, method)
+            inspected.add(key)
             if key not in PUBLIC_ALLOWLIST:
                 assert has_authz, f"Protected route {key} lacks require_user/require_doc_access!"
             if "{doc_id}" in route.path:
                 assert has_doc_authz, f"Document route {key} bypasses central authorize()!"
             if method in {"POST", "PUT", "PATCH", "DELETE"}:
                 assert has_csrf, f"State-changing route {key} lacks verify_csrf!"
+    assert ("/documents/{doc_id}/download", "GET") in inspected
+    assert ("/documents/{doc_id}/share", "POST") in inspected
 
 
 def test_security_headers_and_unauthenticated_401():

@@ -27,21 +27,12 @@ def share_document(
     level: str = Form(...),
     document_id: str | None = Form(default=None),
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.SHARE)),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Grant or update a user share on a document (actor always derived from session)."""
     # Reject parameter tampering if caller submitted a mismatched document_id in form body.
     if document_id is not None and document_id.strip() and document_id.strip() != str(doc_id):
-        append_audit_entry(
-            db,
-            actor_id=access.user.id,
-            action="share",
-            document_id=doc_id,
-            doc_title_snapshot=access.document.title,
-            outcome=AuditOutcome.DENIED,
-            detail={"reason": "body_doc_id_mismatch"},
-        )
-        db.commit()
+        request.state.denial_reason = "body_doc_id_mismatch"
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Mismatched document ID."
         )
@@ -64,16 +55,7 @@ def share_document(
 
     # Neutral error avoids leaking registered emails and blocks self-sharing / owner-sharing.
     if grantee is None or grantee.id == access.document.owner_id or grantee.id == access.user.id:
-        append_audit_entry(
-            db,
-            actor_id=access.user.id,
-            action="share",
-            document_id=doc_id,
-            doc_title_snapshot=access.document.title,
-            outcome=AuditOutcome.DENIED,
-            detail={"reason": "recipient_unavailable"},
-        )
-        db.commit()
+        request.state.denial_reason = "recipient_unavailable"
         ctx = _load_documents_page_context(db, access.user)
         ctx["error"] = "Unable to share document with that recipient."
         ctx["notice"] = None
@@ -129,7 +111,7 @@ def revoke_share(
     doc_id: uuid.UUID,
     share_id: uuid.UUID,
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.REVOKE)),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> RedirectResponse:
     """Immediately revoke an active share grant and write an audit row in the same txn."""
     share = db.execute(

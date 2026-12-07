@@ -10,14 +10,13 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.audit import append_audit_entry
 from app.auth.dependencies import require_user
 from app.db import get_db
-from app.models import AuditOutcome, Document, Share, ShareLevel, User
+from app.models import Document, Share, ShareLevel, User
 
 
 class AuthzAction(enum.StrEnum):
@@ -172,7 +171,11 @@ def authorize(
             Document.size,
             Document.sha256,
             Document.created_at,
-        ).where(Document.id == document_id)
+        )
+        .where(Document.id == document_id)
+        .with_for_update(
+            read=action not in {AuthzAction.SHARE, AuthzAction.REVOKE, AuthzAction.DELETE}
+        )
     ).first()
 
     doc_snapshot = (
@@ -217,22 +220,14 @@ def require_doc_access(action: AuthzAction):
     """FastAPI dependency factory enforcing `authorize()` and auditing denied attempts."""
 
     def _dependency(
+        request: Request,
         doc_id: uuid.UUID,
-        db: Session = Depends(get_db),
+        db: Session = Depends(get_db, scope="function"),
         current_user: User = Depends(require_user),
     ) -> DocumentAccess:
         decision = authorize(db, current_user, doc_id, action)
         if not decision.allowed:
-            append_audit_entry(
-                db,
-                actor_id=current_user.id,
-                action=action.value,
-                document_id=doc_id,
-                doc_title_snapshot=decision.document.title if decision.document else None,
-                outcome=AuditOutcome.DENIED,
-                detail={"reason": decision.reason},
-            )
-            db.commit()
+            request.state.denial_reason = decision.reason
             detail_msg = (
                 "Document not found."
                 if decision.status_code == status.HTTP_404_NOT_FOUND

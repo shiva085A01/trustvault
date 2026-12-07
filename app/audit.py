@@ -7,14 +7,58 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, AuditOutcome
+from app.db import get_session_factory
+from app.models import AuditLog, AuditOutcome, Document
 
 GENESIS_HASH = "0" * 64
 # Signed 64-bit integer key for Postgres transaction-scoped advisory lock.
 AUDIT_CHAIN_LOCK_KEY = 6076015350615460948
+
+_AUDITED_ENDPOINTS = {
+    "signup_submit": "signup",
+    "login_submit": "login",
+    "logout": "logout",
+    "upload_document": "upload",
+    "view_document": "view",
+    "view_document_inline": "view",
+    "download_document": "download",
+    "share_document": "share",
+    "revoke_share": "revoke",
+    "delete_document": "delete",
+    "view_document_audit": "read_audit",
+}
+
+
+def audit_denial(request: Request, status_code: int) -> None:
+    """Record one rejection, including failures before the endpoint function runs."""
+    route = request.scope.get("route")
+    action = _AUDITED_ENDPOINTS.get(getattr(route, "name", None))
+    if action is None or request.method not in route.methods:
+        return
+    try:
+        doc_id = uuid.UUID(request.path_params.get("doc_id", ""))
+    except ValueError:
+        doc_id = None
+
+    with get_session_factory().begin() as db:
+        title = db.scalar(select(Document.title).where(Document.id == doc_id)) if doc_id else None
+        append_audit_entry(
+            db,
+            actor_id=getattr(request.state, "actor_id", None),
+            action=action,
+            document_id=doc_id,
+            doc_title_snapshot=title,
+            target_user_id=getattr(request.state, "login_target", None),
+            outcome=AuditOutcome.DENIED,
+            detail={
+                "status": status_code,
+                "reason": getattr(request.state, "denial_reason", "rejected"),
+            },
+        )
 
 
 @dataclass(frozen=True)

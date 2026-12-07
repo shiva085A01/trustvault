@@ -148,7 +148,7 @@ def _load_documents_page_context(db: Session, current_user: User) -> dict:
 def list_documents(
     request: Request,
     current_user: User = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Render the My Documents workspace (owned + shared-with-me)."""
     ctx = _load_documents_page_context(db, current_user)
@@ -163,7 +163,7 @@ async def upload_document(
     title: str = Form(""),
     file: UploadFile = File(...),
     current_user: User = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Upload a private-by-default document (stored in Postgres bytea) with audit entry."""
     settings = get_settings()
@@ -219,14 +219,21 @@ async def upload_document(
 def view_document(
     request: Request,
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.VIEW)),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Render metadata and sandboxed inline preview (if safe type) for authorized viewer."""
     doc = access.document
+    text_preview = None
+    if doc.mime == "text/plain":
+        raw_content = db.scalar(select(Document.content).where(Document.id == doc.id))
+        text_preview = raw_content.decode("utf-8", errors="replace")
+
+    # The browser makes a second, independently authorized request for image and PDF bytes.
+    embedded = doc.mime in {"application/pdf", "image/png", "image/jpeg"}
     append_audit_entry(
         db,
         actor_id=access.user.id,
-        action="view",
+        action="open_metadata" if embedded else "view",
         document_id=doc.id,
         doc_title_snapshot=doc.title,
         outcome=AuditOutcome.ALLOWED,
@@ -236,11 +243,6 @@ def view_document(
     can_download = (
         access.decision.reason == "owner" or access.decision.share_level == ShareLevel.DOWNLOAD
     )
-    inline_safe = is_inline_view_safe(doc.mime)
-    text_preview: str | None = None
-    if doc.mime == "text/plain":
-        raw_content = db.execute(select(Document.content).where(Document.id == doc.id)).scalar_one()
-        text_preview = raw_content.decode("utf-8", errors="replace")
 
     return render_template(
         request,
@@ -248,7 +250,6 @@ def view_document(
         {
             "doc": doc,
             "can_download": can_download,
-            "inline_safe": inline_safe,
             "is_image": doc.mime in {"image/png", "image/jpeg"},
             "is_pdf": doc.mime == "application/pdf",
             "text_preview": text_preview,
@@ -260,7 +261,7 @@ def view_document(
 @router.get("/documents/{doc_id}/inline")
 def view_document_inline(
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.VIEW)),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Serve safe inline bytes inside a sandboxed CSP (no caching across revokes)."""
     doc = access.document
@@ -271,6 +272,16 @@ def view_document_inline(
         )
 
     content_bytes = db.execute(select(Document.content).where(Document.id == doc.id)).scalar_one()
+    append_audit_entry(
+        db,
+        actor_id=access.user.id,
+        action="view",
+        document_id=doc.id,
+        doc_title_snapshot=doc.title,
+        outcome=AuditOutcome.ALLOWED,
+        detail={"delivery": "inline"},
+    )
+    db.commit()
     return Response(
         content=content_bytes,
         media_type=doc.mime,
@@ -288,7 +299,7 @@ def view_document_inline(
 @router.get("/documents/{doc_id}/download")
 def download_document(
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.DOWNLOAD)),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Download document bytes strictly as attachment when download permission holds."""
     doc = access.document
@@ -319,7 +330,7 @@ def download_document(
 @router.post("/documents/{doc_id}/delete", dependencies=[Depends(require_authenticated_csrf)])
 def delete_document(
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.DELETE)),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> RedirectResponse:
     """Soft-delete document and revoke all active shares while preserving audit history."""
     doc = access.document

@@ -90,3 +90,9 @@ def test_inline_view_only_for_safe_types():
     assert is_inline_view_safe("text/csv") is False
     assert is_inline_view_safe("application/zip") is False
     assert is_inline_view_safe("text/html") is False
+
+
+@pytest.mark.parametrize("filename", ["book.xlsx", "report.docx", "table.csv", "data.json"])
+def test_rejects_binary_garbage_for_office_and_text_formats(filename):
+    with pytest.raises(FileValidationError):
+        validate_upload(raw_filename=filename, declared_mime=None, content=b"\xff", max_bytes=1024)

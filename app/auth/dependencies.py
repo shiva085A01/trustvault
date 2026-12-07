@@ -12,7 +12,7 @@ from app.models import User
 
 def get_optional_user(
     request: Request,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> User | None:
     """Resolve the signed-in user from the server-side session cookie, if valid."""
     cached = getattr(request.state, "_resolved_user_sentinel", False)
@@ -35,6 +35,7 @@ def get_optional_user(
 
     session_row, user_row = result
     request.state.user = user_row
+    request.state.actor_id = user_row.id
     request.state.session_hash = session_row.id_hash
     return user_row
 

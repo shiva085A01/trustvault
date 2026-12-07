@@ -33,7 +33,7 @@ def _resolve_email_map(db: Session, rows: list[AuditLog]) -> dict[uuid.UUID, str
 def view_audit_log(
     request: Request,
     current_user: User = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Show audit entries for the user's own documents/logins, or all entries for admin."""
     verification = verify_audit_chain(db)
@@ -49,7 +49,13 @@ def view_audit_log(
                     AuditLog.document_id.in_(owned_doc_ids),
                     and_(
                         AuditLog.document_id.is_(None),
-                        AuditLog.actor_id == current_user.id,
+                        or_(
+                            AuditLog.actor_id == current_user.id,
+                            and_(
+                                AuditLog.action == "login",
+                                AuditLog.target_user_id == current_user.id,
+                            ),
+                        ),
                     ),
                 )
             )
@@ -77,7 +83,7 @@ def view_audit_log(
 def view_document_audit(
     request: Request,
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.READ_AUDIT)),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Show audit entries scoped to a single document (owner or admin only)."""
     verification = verify_audit_chain(db)
@@ -109,7 +115,7 @@ def view_document_audit(
 @router.get("/audit/verify")
 def verify_audit_endpoint(
     _: User = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict:
     """Recompute the entire audit hash chain and report whether it is intact."""
     result = verify_audit_chain(db)

@@ -24,7 +24,7 @@ def verify_csrf_token(secret_key: str, scope: str, token: str) -> bool:
     if not token or not scope or "." not in token:
         return False
     nonce, provided_mac = token.split(".", 1)
-    if not nonce or not provided_mac:
+    if not nonce or not provided_mac.isascii():
         return False
     msg = f"{scope}:{nonce}".encode()
     expected_mac = hmac.new(secret_key.encode("utf-8"), msg, hashlib.sha256).hexdigest()

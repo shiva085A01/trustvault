@@ -67,7 +67,7 @@ def signup_submit(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     settings = get_settings()
     ip = client_ip_from_request(request)
@@ -158,7 +158,7 @@ def login_submit(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     settings = get_settings()
     ip = client_ip_from_request(request)
@@ -196,14 +196,8 @@ def login_submit(
     )
 
     if not password_ok or user is None:
-        append_audit_entry(
-            db,
-            actor_id=user.id if user is not None else None,
-            action="login",
-            outcome=AuditOutcome.DENIED,
-            detail={"reason": "invalid_credentials", "ip": ip},
-        )
-        db.commit()
+        request.state.denial_reason = "invalid_credentials"
+        request.state.login_target = user.id if user is not None else None
         return render_template(
             request,
             "login.html",
@@ -234,7 +228,7 @@ def login_submit(
 def logout(
     request: Request,
     current_user: User = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> RedirectResponse:
     settings = get_settings()
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)

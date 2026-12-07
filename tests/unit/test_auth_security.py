@@ -1,5 +1,9 @@
 """Unit tests for password hashing, session token hashing, CSRF, and rate limiting."""
 
+from datetime import datetime, timedelta, timezone
+
+from fastapi import Request
+
 from app.auth.csrf import generate_csrf_token, verify_csrf_token
 from app.auth.passwords import (
     hash_password,
@@ -9,6 +13,23 @@ from app.auth.passwords import (
 )
 from app.auth.rate_limit import SlidingWindowRateLimiter
 from app.auth.sessions import generate_session_token, hash_session_token
+from app.web import client_ip_from_request, templates
+
+
+def test_client_address_comes_from_asgi_server():
+    request = Request(
+        {
+            "type": "http",
+            "client": ("127.0.0.1", 10001),
+            "headers": [(b"x-forwarded-for", b"192.0.2.5")],
+        }
+    )
+    assert client_ip_from_request(request) == "127.0.0.1"
+
+
+def test_displayed_audit_timestamp_is_utc():
+    recorded = datetime(2026, 12, 7, 10, 30, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    assert templates.env.filters["utc_time"](recorded) == "2026-12-07 05:00:00"
 
 
 def test_password_policy_rejects_short_or_huge_passwords():
@@ -45,6 +66,7 @@ def test_csrf_token_binds_to_scope_and_rejects_tampering():
     assert verify_csrf_token(secret, "session-hash-B", token) is False
     assert verify_csrf_token(secret, "session-hash-A", token + "x") is False
     assert verify_csrf_token(secret, "session-hash-A", "") is False
+    assert verify_csrf_token(secret, "session-hash-A", "nonce.é") is False
 
 
 def test_rate_limiter_blocks_after_limit():

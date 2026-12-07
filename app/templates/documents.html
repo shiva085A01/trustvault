@@ -12,8 +12,8 @@
   <p class="muted">Private by default (owner only). Allowed types: pdf, png, jpg, txt, csv, json, docx, xlsx, zip (max 10 MB).</p>
   <form method="post" action="/documents/upload" enctype="multipart/form-data" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="text" name="title" placeholder="Title (optional)" maxlength="200">
-    <input type="file" name="file" required>
+    <input type="text" name="title" aria-label="Document title" placeholder="Title (optional)" maxlength="200">
+    <input type="file" name="file" aria-label="Document file" required>
     <button type="submit">Upload</button>
   </form>
 </div>
@@ -69,8 +69,8 @@
           <td>
             <form method="post" action="/documents/{{ doc.id }}/share" class="inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="email" name="email" placeholder="user@example.com" required>
-              <select name="level">
+              <input type="email" name="email" aria-label="Recipient email" placeholder="user@example.com" required>
+              <select name="level" aria-label="Permission level">
                 <option value="view">view</option>
                 <option value="download">download</option>
               </select>
