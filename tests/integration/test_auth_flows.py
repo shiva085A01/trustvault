@@ -150,3 +150,14 @@ def test_login_rate_limiting():
     blocked = login_user(make_client(), "alice@example.com", "wrong-password-123")
     assert blocked.status_code == 429
     assert "retry-after" in blocked.headers
+
+
+def test_quoted_values_round_trip_as_bound_data():
+    address = "o'brien@example.com"
+    owner = signup_user(address)
+    doc_id = upload_document(owner, title="Director's review")
+    other = signup_user("another@example.com")
+    assert other.get(f"/documents/{doc_id}").status_code == 404
+    client = make_client()
+    assert login_user(client, address).status_code == 303
+    assert "Director&#39;s review" in client.get(f"/documents/{doc_id}").text

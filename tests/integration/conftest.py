@@ -2,13 +2,16 @@
 
 from collections.abc import Generator
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.auth.rate_limit import auth_rate_limiter
 from app.config import clear_settings_cache, get_settings
@@ -28,15 +31,29 @@ def test_db_url() -> Generator[str, None, None]:
             "(for pure unit tests without DB, run: pytest tests/unit)."
         )
 
-    alembic_ini = Path(__file__).resolve().parents[2] / "alembic.ini"
-    alembic_cfg = Config(str(alembic_ini))
-    alembic_cfg.set_main_option("sqlalchemy.url", settings.test_database_url)
-    command.upgrade(alembic_cfg, "head")
-
-    configure_database(settings.test_database_url)
-    yield settings.test_database_url
-    reset_database_state()
-    clear_settings_cache()
+    # Each run owns its schema. No pre-existing application tables enter test cleanup.
+    schema = f"tv_test_{uuid4().hex}"
+    admin_engine = create_engine(settings.test_database_url)
+    with admin_engine.begin() as conn:
+        conn.execute(CreateSchema(schema))
+    try:
+        db_url = make_url(settings.test_database_url)
+        options = f"{db_url.query.get('options', '')} -csearch_path={schema}".strip()
+        isolated_url = db_url.update_query_dict({"options": options}).render_as_string(
+            hide_password=False
+        )
+        alembic_ini = Path(__file__).resolve().parents[2] / "alembic.ini"
+        alembic_cfg = Config(str(alembic_ini))
+        alembic_cfg.set_main_option("sqlalchemy.url", isolated_url.replace("%", "%%"))
+        command.upgrade(alembic_cfg, "head")
+        configure_database(isolated_url)
+        yield isolated_url
+    finally:
+        reset_database_state()
+        with admin_engine.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True))
+        admin_engine.dispose()
+        clear_settings_cache()
 
 
 @pytest.fixture(autouse=True)

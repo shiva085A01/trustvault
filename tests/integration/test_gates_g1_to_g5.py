@@ -302,9 +302,25 @@ def test_g5_db_trigger_and_restricted_role_block_update_delete_truncate(db_sessi
     )
     db_session.execute(text("REVOKE ALL ON TABLE audit_log FROM tv_ro_test_role"))
     db_session.execute(text("GRANT SELECT, INSERT ON TABLE audit_log TO tv_ro_test_role"))
+    db_session.execute(
+        text(
+            "DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO tv_ro_test_role', "
+            "current_schema()); END $$"
+        )
+    )
     db_session.execute(text("SET LOCAL ROLE tv_ro_test_role"))
-    with pytest.raises((ProgrammingError, DBAPIError)):
-        db_session.execute(text("DELETE FROM audit_log"))
+    assert db_session.scalar(text("SELECT count(*) FROM audit_log")) == 2
+    for privilege, statement in (
+        ("UPDATE", "UPDATE audit_log SET action = 'changed'"),
+        ("DELETE", "DELETE FROM audit_log"),
+        ("TRUNCATE", "TRUNCATE audit_log"),
+    ):
+        assert not db_session.scalar(
+            text("SELECT has_table_privilege(current_user, 'audit_log', :privilege)"),
+            {"privilege": privilege},
+        )
+        with pytest.raises(DBAPIError), db_session.begin_nested():
+            db_session.execute(text(statement))
     db_session.rollback()
 
 

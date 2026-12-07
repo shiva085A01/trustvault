@@ -35,6 +35,7 @@ def test_production_requires_strong_secret_key(monkeypatch: pytest.MonkeyPatch):
 
 def test_direct_database_url_prefers_unpooled_for_migrations(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.delenv("APP_DATABASE_URL", raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@ep-pooler.neon.tech/neondb")
     monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://user:pass@ep-direct.neon.tech/neondb")
     clear_settings_cache()

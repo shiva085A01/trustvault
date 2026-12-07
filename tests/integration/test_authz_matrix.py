@@ -1,12 +1,12 @@
 """Authorization matrix across all actors, document states, and endpoints.
 
-Groups non-destructive matrix assertions per document state so all 91 combinations
-run deterministically with minimal round-trips over remote PostgreSQL connections.
+Groups matrix assertions per document state and gives allowed mutations fresh documents.
 """
 
 import uuid
 from dataclasses import dataclass
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.cli import create_admin_user
@@ -220,7 +220,7 @@ def test_deleted_document_denies_everyone(test_db_url: str):
     )
     assert del_resp.status_code == 303
 
-    for actor in ("anonymous", "stranger", "view_grantee", "download_grantee", "admin", "owner"):
+    for actor in ACTIVE_MATRIX:
         expected = 401 if actor == "anonymous" else 404
         for endpoint in ("view", "inline", "download", "audit", "share", "revoke", "delete"):
             resp = _call_endpoint(scenario, actor, endpoint)
@@ -228,3 +228,28 @@ def test_deleted_document_denies_everyone(test_db_url: str):
                 f"Deleted doc mismatch actor={actor} endpoint={endpoint}: "
                 f"got {resp.status_code}, expected {expected}"
             )
+
+
+@pytest.mark.parametrize("previously_shared", [False, True], ids=["private", "fully-revoked"])
+def test_no_active_grants_matrix(previously_shared):
+    scenario = _setup_matrix_scenario()
+    doc_id = upload_document(scenario.owner, title="Owner access only")
+    if previously_shared:
+        share_id = share_document(scenario.owner, doc_id, "viewer@example.com", "download")
+        assert (
+            _call_endpoint(
+                scenario, "owner", "revoke", doc_id=doc_id, share_id=share_id
+            ).status_code
+            == 303
+        )
+
+    for actor in ACTIVE_MATRIX:
+        for endpoint in ("view", "inline", "download", "audit", "share", "revoke", "delete"):
+            if actor in {"owner", "admin"} and endpoint in {"share", "revoke", "delete"}:
+                continue  # Verified on fresh, mutable documents in the active matrix.
+            expected = (
+                ACTIVE_MATRIX[actor][endpoint] if actor in {"owner", "admin", "anonymous"} else 404
+            )
+            assert (
+                _call_endpoint(scenario, actor, endpoint, doc_id=doc_id).status_code == expected
+            ), (actor, endpoint, previously_shared)
