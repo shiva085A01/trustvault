@@ -1,0 +1,26 @@
+name: Submission health check
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 07:38 to 10:28 IST on the submission morning.
+    - cron: '8,18,28,38,48,58 2-4 11 12 *'
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check the public app and its database
+        shell: bash
+        env:
+          TRIGGER: ${{ github.event_name }}
+        run: |
+          if [[ "$TRIGGER" == schedule && "$(date -u +%F)" != 2026-12-11 ]]; then
+            exit 0
+          fi
+          curl --fail --silent --show-error --retry 1 --max-time 70 \
+            https://trustvault-bdpx.onrender.com/healthz |
+            jq -es 'length == 1 and .[0].status == "ok" and .[0].db == "ok"'

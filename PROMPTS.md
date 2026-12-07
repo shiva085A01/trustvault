@@ -38,3 +38,13 @@
 ## 8. Postgres 16+/Neon `SET LOCAL ROLE` Membership in Least-Privilege Audit Test
 - **Bug caught running `pytest` against Neon:** `test_g5_db_trigger_and_restricted_role_block_update_delete_truncate` failed with `permission denied to set role "tv_ro_test_role"` because on Postgres 16+/Neon non-superuser roles cannot `SET LOCAL ROLE` to a newly created role without explicit membership, and a bare `try...finally` was also masking that error if unhandled.
 - **Fix:** Explicitly granted `tv_ro_test_role` membership to `current_user` (`EXECUTE format('GRANT tv_ro_test_role TO %I', current_user)`) and removed the masking `try...finally` so any real privilege setup error fails loudly, while asserting that both the restricted role AND the table owner trigger block `UPDATE`/`DELETE`/`TRUNCATE` on `audit_log`.
+## 9. Final review with OpenAI Codex, 7 December 2026
+
+The request was to finish TrustVault against the three PDFs and prepare a GitHub push for approval. Codex reviewed the existing implementation and made the changes below. These entries describe work observed in this session.
+
+- **A green route test inspected only the health endpoint.** A check that required the download and share routes to appear failed. FastAPI 0.165.1 wraps included routers. The test now walks their effective route contexts and verifies each document route's authorization dependency.
+- **A direct inline read left no view event.** A database-backed regression requested a document preview directly. The only row was the upload. Serving inline bytes now commits a view record. For images and PDFs the surrounding page records a metadata open, so loading the image or PDF produces one content-view event. Early authentication, CSRF and form-validation rejections also get one denied record.
+- **The audit screen labeled local time as UTC.** The browser recording used a database configured for Asia/Kolkata. A timestamp with a +05:30 offset displayed as if it were UTC. A template filter now converts the timestamp before formatting. The unit test checks that 10:30 at +05:30 displays as 05:00 UTC.
+- **A configuration test depended on the developer's environment.** The full suite initially failed when the test runner supplied a separate web database login. The fallback test now clears that optional variable before asserting the default. Each PostgreSQL test run also creates its own schema.
+
+The final local run passed 107 tests on PostgreSQL 16. The browser demo used separate owner and reviewer sessions and synthetic data. The earlier hosted evidence remains dated separately in the README.

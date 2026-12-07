@@ -1,127 +1,93 @@
-# TrustVault (`TrustVault-AVSR`)
+# TrustVault-AVSR
 
-A server-enforced secure document-sharing vault built with **Python 3.12, FastAPI, Jinja2 (server-rendered, zero client JS), SQLAlchemy 2.0, Alembic, and PostgreSQL**.
+TrustVault lets an owner share a private file with a colleague, choose whether they can download it, and withdraw access to the same link. The owner can see who opened the file, when they downloaded it, and what happened after access was revoked.
 
-Every document access decision passes through one deny-by-default function (`app/authz.py:authorize()`), revocation takes effect immediately on the next request, and every action and denied probe is recorded atomically in a hash-chained, trigger-protected `audit_log`.
+[Open TrustVault](https://trustvault-bdpx.onrender.com) · [Deployment health](https://trustvault-bdpx.onrender.com/healthz) · [Threat model and tests](THREATS.md) · [AI engineering log](PROMPTS.md)
 
----
+![Browser walkthrough showing a private upload, a view grant, an attachment download, revocation and the owner's audit trail](docs/trustvault-demo.gif)
 
-## Architecture & Security Decisions
+## Try it with two accounts
 
-```text
-app/
-  main.py            # FastAPI app factory, security headers middleware, /healthz
-  config.py          # Env-based configuration (refuses weak SECRET_KEY in production)
-  db.py              # SQLAlchemy 2.0 engine & per-request session dependency
-  models.py          # users, sessions (hashed id), documents (bytea), shares, audit_log
-  auth/              # Argon2id passwords, 256-bit hashed sessions, CSRF HMAC, rate limit
-  authz.py           # THE ONLY place document access decisions are made
-  audit.py           # Append-only SHA-256 hash-chained log + chain verification
-  files.py           # Filename sanitization, extension allowlist, magic-byte validation
-  cli.py             # Admin account bootstrap (`python -m app.cli create-admin`)
-  routes/            # pages.py, documents.py, shares.py, audit.py
-  templates/         # Autoescaped Jinja2 server-rendered templates (no JS)
-migrations/          # Alembic migrations + Postgres append-only audit_log trigger
-tests/
-  unit/              # Pure authz, crypto/CSRF, file validation, audit chain, route coverage
-  integration/       # Live Postgres auth flows, 91-case authz matrix, G1-G5 gate tests
-scripts/
-  attack.py          # Red-team verification script against local or deployed URL
-```
+1. Sign up in two separate browser profiles. Use one account as the owner and one as the reviewer.
+2. Upload a small text file as the owner. It appears under **Owned by Me** as private. Share it with the reviewer's registered email at **view** level.
+3. Refresh **My Documents** as the reviewer. Open the file under **Shared with Me** and keep that tab open.
+4. Change the grant to **download** as the owner. Refresh the reviewer's tab and use **Download Attachment**.
+5. Revoke the grant as the owner. Refresh the saved document URL as the reviewer. The server returns 404. Open **Audit** on the owner's document to see the download, revoke and denied view, with timestamps in UTC.
 
-### Documented Design Decisions
-- **Admin least privilege:** Admins (`is_admin=True`) can inspect the full audit log, revoke shares, and delete policy-violating documents, **cannot** read or download file bytes (`404`) unless explicitly granted a share, and can only be created via `python -m app.cli create-admin` (never via `/signup`).
-- **Uploads & inline view allowlist:** Uploads are capped at 10 MB (`bytea` in Postgres) and restricted to `pdf`, `png`, `jpg`, `txt`, `csv`, `json`, `docx`, `xlsx`, and `zip` with magic-byte checks (blocking `.html`, `.svg`, `.js`, and executables). Only `pdf`, `png`, `jpg`, and `txt` render inline (`Content-Security-Policy: sandbox`); other allowed types show metadata only and require `download` permission.
-- **No public links or signed URLs:** Sharing targets a registered user by email at level `view` or `download`. Every request resolves ownership and active share state live from Postgres (`SELECT ... FOR SHARE`) with `Cache-Control: no-store`.
-- **Tamper-evident audit trail (`G5`):** Entries are written in the same DB transaction as the action, serialized with `pg_advisory_xact_lock`, hash-chained via `SHA256(prev_hash || canonical_json)`, and guarded by a Postgres `BEFORE UPDATE OR DELETE OR TRUNCATE` trigger plus revoked public mutation privileges.
+## Run locally
 
----
+Start with Git, Python 3.12 and PostgreSQL 16. The following commands use Docker to provide PostgreSQL on an unused local port 5432. Run them from PowerShell in a fresh checkout.
 
-## Local Setup (Under 10 Minutes)
-
-### Prerequisites
-- Python **3.12**
-- A **PostgreSQL 16** database (local Postgres, Docker, or a free Neon/Supabase database + separate test database)
-
-### 1. Create virtualenv and install dependencies
-On Windows (PowerShell):
 ```powershell
+git clone https://github.com/shiva085A01/trustvault.git
+cd trustvault
+docker run --name trustvault-pg -d -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=trustvault -v trustvault-pgdata:/var/lib/postgresql/data postgres:16
+docker exec trustvault-pg sh -c 'until pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done; createdb -U postgres trustvault_test'
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-On macOS / Linux:
+
+Open [the local app](http://127.0.0.1:8000). On macOS or Linux, use the same Git and Docker commands, then run:
+
 ```bash
 python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
+. .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+cp .env.example .env
+python -m alembic upgrade head
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 2. Configure environment variables
-Copy `.env.example` to `.env` and fill in your Postgres URLs and a random `SECRET_KEY` (32+ chars):
+For an existing PostgreSQL installation, create databases named `trustvault` and `trustvault_test` and put their URLs in `.env`. The loopback example uses local development credentials. The optional admin CLI prompts for the password: `python -m app.cli create-admin --email admin@example.com` inside the virtual environment.
+
+## Verify the checkout
+
+From the project root on Windows:
+
 ```powershell
-Copy-Item .env.example .env
-```
-Required `.env` keys:
-- `APP_ENV=development` (`production` on Render/hosted deployment)
-- `SECRET_KEY` — 32+ random characters
-- `DATABASE_URL` — PostgreSQL URL for migrations & app
-- `TEST_DATABASE_URL` — isolated PostgreSQL database URL for `pytest` (integration tests truncate all tables between tests)
-- `APP_DATABASE_URL` *(optional)* — least-privilege runtime DB role with only `SELECT, INSERT` on `audit_log`
-
-### 3. Run Alembic migrations
-```powershell
-.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-### 4. (Optional) Create an admin account
-```powershell
-.\.venv\Scripts\python.exe -m app.cli create-admin --email admin@example.com
-```
+In an activated Unix virtual environment, run `ruff check .`, `ruff format --check .` and `python -m pytest -q`. The unit suite also runs independently with `python -m pytest tests/unit -q`. The integration suite uses a direct `TEST_DATABASE_URL`, creates a unique schema, runs the actual migrations, and removes that schema afterward. Its database login needs schema creation and role creation privileges for the audit privilege test. CI supplies an isolated PostgreSQL 16 service.
 
-### 5. Run the server
-```powershell
-.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-Visit `http://127.0.0.1:8000` (health endpoint at `/healthz`).
+| Guarantee | Implementation | Evidence |
+| --- | --- | --- |
+| Private by default and server-enforced permissions | Every document endpoint calls the policy in `app/authz.py`. The decision uses the session user, owner, document state and active grant. | [HTTP authorization matrix](tests/integration/test_authz_matrix.py), [route inventory](tests/unit/test_route_coverage.py) |
+| Revocation applies on the next request | Reads take shared locks and management actions take an exclusive document lock. Saved URLs recheck access. Content has `Cache-Control: no-store`. | [Revocation and concurrency tests](tests/integration/test_gates_g1_to_g5.py) |
+| One record per document action | Each successful read or mutation writes its audit record before committing. An embedded image or PDF has a metadata request and a separately authorized byte request. Only the byte request records a content view. Matched security actions returning a client error record a denied attempt. | [Direct previews and rejected requests](tests/integration/test_audit_requests.py) |
+| Append-only, verifiable history | PostgreSQL serializes audit writers using an advisory lock. Each row hashes the preceding hash and the canonical event fields. A trigger rejects updates, deletes and truncation. Owners see their own documents' history, including deleted documents, and their account events. Admins can inspect the full log. | [Audit implementation](app/audit.py), [schema migration](migrations/versions/0001_initial_schema.py), [tamper and scoping tests](tests/integration/test_gates_g1_to_g5.py) |
 
----
+FastAPI serves autoescaped Jinja2 pages. SQLAlchemy stores the file bytes and related records in PostgreSQL. The default upload limit is 10 MiB. Passwords use Argon2id. The browser holds an opaque session cookie and the database stores its hash. Admins can manage grants, delete documents and inspect the audit trail. Reading file contents requires ownership or an active grant.
 
-## Running Tests, Lint, and Red-Team Script
+## Deploy on Render
 
-- **Lint & formatting:**
-  ```powershell
-  .\.venv\Scripts\ruff.exe check .
-  .\.venv\Scripts\ruff.exe format --check .
-  ```
-- **Pure unit & route-coverage tests (no DB required):**
-  ```powershell
-  .\.venv\Scripts\python.exe -m pytest tests/unit -v
-  ```
-- **Full suite including PostgreSQL integration tests (requires `TEST_DATABASE_URL`):**
-  ```powershell
-  .\.venv\Scripts\python.exe -m pytest -v
-  ```
-- **Red-team verification against local or live deployment:**
-  ```powershell
-  .\.venv\Scripts\python.exe scripts/attack.py http://127.0.0.1:8000
-  ```
+Deploy the Blueprint in [render.yaml](render.yaml) and provide a PostgreSQL database. The build installs the Python requirements. The start command runs Alembic before starting Uvicorn. A successful `/healthz` response includes both app and database status.
 
----
+| Setting | Purpose |
+| --- | --- |
+| `APP_ENV=production` | Enables secure cookies and production secret validation. |
+| `SECRET_KEY` | A private random value of at least 32 characters for CSRF signing. The Blueprint generates one. |
+| `DATABASE_URL` | Database connection for the deployment. |
+| `DATABASE_URL_UNPOOLED` | Direct owner connection for migrations when using a pooler. |
+| `APP_DATABASE_URL` | Dedicated non-owner web login. Provision it after the first migration and apply the grants below. |
+| `TEST_DATABASE_URL` | Direct connection to a separate test database for development and CI. |
 
-## Deploying to Render
+To use a restricted runtime role, create a non-owner database login without inherited administrative privileges. After running migrations, apply [runtime-grants.sql](scripts/runtime-grants.sql) as the migration owner using `psql -v runtime_role=trustvault_app -f scripts/runtime-grants.sql` against the same database. Set `APP_DATABASE_URL` to the new login. Its audit privileges are SELECT and INSERT. If this variable is omitted, the server falls back to `DATABASE_URL`. This checkout does not establish which role the hosted service is using.
 
-1. Push the repository to a **private** GitHub repo (make it public only right before the challenge deadline).
-2. Create a PostgreSQL database (Neon, Supabase, or Render Postgres).
-3. Deploy using `render.yaml` (`buildCommand: pip install -r requirements.txt`, `startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /healthz`).
-4. Set `DATABASE_URL`, `SECRET_KEY` (32+ random bytes), and `APP_ENV=production`.
-5. Run `python scripts/attack.py https://<your-app>.onrender.com` and verify `/healthz` and `/audit/verify` in a fresh private browser window.
+The [submission health workflow](.github/workflows/deployment-health.yml) requests the public health endpoint every ten minutes during the submission window on 11 December 2026, from 07:38 to 10:28 IST, once it is on GitHub's default branch with Actions enabled. It also supports a manual run. GitHub may delay scheduled jobs. A cold start can still take time.
 
----
+## Verification record
 
-## Live Deployment & Red-Team Evidence
+On 7 December 2026, 107 tests passed against PostgreSQL 16 on Windows, and Ruff passed its lint and format checks. A separate non-owner database login exercised upload, sharing, download, revocation and chain verification with the documented runtime grants.
 
-- **Live URL:** `https://trustvault-bdpx.onrender.com` (`/healthz` verified `200 {"status":"ok","db":"ok"}`)
-- **Audit head hash at verification (`seq=14`):** `43e3f7cfcd757b65265885953c9aeb492daef556db0f29032302752b394dda5b`
+Two independent Chrome sessions exercised signup, login, upload, both permission levels, download, revocation and the owner audit. The downloaded bytes matched the original. The GIF above shows this local run. A fresh Chrome profile also reached the existing Render login and signup pages, and its public health check returned `{"status":"ok","db":"ok"}`.
+
+The following output was recorded for the earlier hosted revision in commit `0fa4d34`. The recorded head identifies the prefix ending at entry 14. New activity changes the current head.
 
 ```text
 $ .\.venv\Scripts\python.exe scripts\attack.py https://trustvault-bdpx.onrender.com
@@ -138,13 +104,9 @@ $ .\.venv\Scripts\python.exe scripts\attack.py https://trustvault-bdpx.onrender.
 Summary: 9/9 checks passed.
 ```
 
----
+## Known limits
 
-## Current Status & Honest Gaps
-
-- Implemented and verified across **96 tests** (`pytest -v`: 77 unit/route-coverage tests + 19 integration suites covering the 91-case authorization matrix and G1–G5 gates against a Neon `test` branch) plus `ruff check .` and `ruff format --check .`.
-- Deployed to Render (`https://trustvault-bdpx.onrender.com`) backed by Neon Lakebase Postgres (`production` branch) with `0001_initial_schema` migrated and `scripts/attack.py` passing **9/9 checks** against the live URL.
-- **Pending / remaining before final lock (`Fri 11 Dec 2026, 9:00 AM IST`):**
-  - Short demo GIF/video walkthrough and fresh-device incognito browser smoke test.
-  - Adding an external keep-alive `GET` ping on `/healthz` so Render's free tier stays warm for judges.
-  - Flipping the GitHub repository from Private to Public just before the deadline.
+- A reviewer can retain content already displayed or downloaded. Revocation controls subsequent server requests. PDF, PNG, JPEG and plain text can be previewed. Other allowed formats show metadata and require download permission to inspect their contents.
+- Login and signup rate limits are per server process. A multi-worker deployment needs a shared counter. Configure Uvicorn to trust only the deployment's actual reverse proxies when resolving client IPs.
+- The audit page displays the most recent 250 matching events. The verifier checks the entire chain. An administrator with control of the database can replace or truncate history and recompute hashes. Independent saved checkpoints help detect changes to an earlier prefix.
+- This revision's GitHub CI run and deployed browser walkthrough are pending publication. The public browser check used a fresh profile on the development machine. The challenge also asks for a check from a second device.

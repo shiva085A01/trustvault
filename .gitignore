@@ -4,6 +4,7 @@
 !.env.example
 snovasys_*.pdf
 TrustVault_agent_prompt.md
+snovasys-submission.local.txt
 
 # Python environment & caches
 .venv/
