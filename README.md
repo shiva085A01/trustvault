@@ -89,6 +89,10 @@ Two independent Chrome sessions exercised signup, login, upload, both permission
 
 On 8 December 2026, the redesigned interface passed 108 tests on a disposable local PostgreSQL 16 database. The GIF shows the new interface using two local Chrome sessions. Browser checks covered widths from 320 to 1320 pixels, keyboard navigation, reduced motion, the two-account sharing flow, and the outcome filter. The recipient's download matched the upload and the saved URL returned 404 on the first request after revocation. The sample image decoded and Chrome rendered the sample PDF inside the reader.
 
+A later responsiveness pass on 8 December 2026 made the account header stay compact with long emails, enlarged document controls to at least 44 CSS pixels, moved the phone login form before the photograph, and stacked the workspace and reader at widths up to 900 pixels. The login button is fully visible at 320 × 568. Chromium 156 checked 98 rendered page states across 14 viewport sizes from 320 to 1440 pixels, including both sides of the 690- and 900-pixel breakpoints, with no page-wide horizontal overflow or action-target failures. Keyboard disclosures, focus, the skip link and reduced motion also passed. These checks used synthetic long-content fixtures and simulated viewports.
+
+The same local pass ran all 108 existing tests against disposable PostgreSQL 17.12, with Ruff lint and formatting checks passing. A separate two-account browser flow exercised signup, upload, view-only access, permission upgrade, an exact-byte download, immediate revocation, scoped audit filters, hash-chain verification, confirmed deletion, retained history in the owner audit, logout and login. Hosted verification and a physical second-device check are still pending.
+
 The following output was recorded for the earlier hosted revision in commit `0fa4d34`. The recorded head identifies the prefix ending at entry 14. New activity changes the current head.
 
 ```text
@@ -111,4 +115,4 @@ Summary: 9/9 checks passed.
 - A reviewer can retain content already displayed or downloaded. Revocation controls subsequent server requests. PDF, PNG, JPEG and plain text can be previewed. Other allowed formats show metadata and require download permission to inspect their contents.
 - Login and signup rate limits are per server process. A multi-worker deployment needs a shared counter. Configure Uvicorn to trust only the deployment's actual reverse proxies when resolving client IPs.
 - The audit page displays the most recent 250 matching events. The verifier checks the entire chain. An administrator with control of the database can replace or truncate history and recompute hashes. Independent saved checkpoints help detect changes to an earlier prefix.
-- The 8 December redesign has been verified locally. Its hosted checks and the challenge's second-device check are pending.
+- The 8 December redesign and responsive refinements have been verified locally. Their hosted checks and the challenge's physical second-device check are pending; simulated Chromium viewports do not cover Safari or Firefox.

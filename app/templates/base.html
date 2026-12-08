@@ -25,7 +25,7 @@
         {% endif %}
       </nav>
       {% if current_user %}
-        <div class="account"><span class="identity">{% if current_user.is_admin %}<b>Admin</b> · {% endif %}{{ current_user.email }}</span>
+        <div class="account"><span class="identity" title="{{ current_user.email }}">{% if current_user.is_admin %}<b>Admin</b> · {% endif %}{{ current_user.email }}</span>
           <form method="post" action="/logout">{{ csrf(csrf_token) }}<button class="signout" aria-label="Log out" title="Log out">{{ icon('logout', 18) }}</button></form>
         </div>
       {% endif %}
