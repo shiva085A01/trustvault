@@ -1,24 +1,3 @@
-{% extends "base.html" %}
+{% extends "auth.html" %}
+{% set registering = false %}
 {% block title %}Log in — TrustVault{% endblock %}
-{% block content %}
-<div class="card" style="max-width: 440px; margin: 2rem auto;">
-  <h1>Log in</h1>
-  <p class="muted">Server-enforced secure document sharing.</p>
-  {% if error %}
-    <div class="alert-error">{{ error }}</div>
-  {% endif %}
-  <form method="post" action="/login">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <p>
-      <label for="email">Email</label><br>
-      <input id="email" name="email" type="email" value="{{ email }}" required style="width: 100%;">
-    </p>
-    <p>
-      <label for="password">Password</label><br>
-      <input id="password" name="password" type="password" required style="width: 100%;">
-    </p>
-    <button type="submit">Log in</button>
-  </form>
-  <p class="muted" style="margin-top: 1rem;">Need an account? <a href="/signup">Sign up</a></p>
-</div>
-{% endblock %}

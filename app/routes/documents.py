@@ -23,7 +23,7 @@ from app.auth.dependencies import require_authenticated_csrf, require_user
 from app.authz import AuthzAction, DocumentAccess, require_doc_access
 from app.config import get_settings
 from app.db import get_db
-from app.files import FileValidationError, is_inline_view_safe, validate_upload
+from app.files import ALLOWED_EXTENSIONS, FileValidationError, is_inline_view_safe, validate_upload
 from app.models import AuditOutcome, Document, Share, ShareLevel, User
 from app.web import render_template
 
@@ -52,25 +52,6 @@ def _load_documents_page_context(db: Session, current_user: User) -> dict:
         .scalars()
         .all()
     )
-
-    owned_ids = [doc.id for doc in owned_docs]
-    shares_by_doc: dict[uuid.UUID, list[dict]] = {doc_id: [] for doc_id in owned_ids}
-    if owned_ids:
-        share_rows = db.execute(
-            select(Share, User.email)
-            .join(User, User.id == Share.grantee_id)
-            .where(Share.document_id.in_(owned_ids), Share.revoked_at.is_(None))
-            .order_by(Share.granted_at.desc())
-        ).all()
-        for share_row, grantee_email in share_rows:
-            shares_by_doc[share_row.document_id].append(
-                {
-                    "id": share_row.id,
-                    "grantee_email": grantee_email,
-                    "level": share_row.level.value,
-                    "granted_at": share_row.granted_at,
-                }
-            )
 
     shared_rows = db.execute(
         select(
@@ -136,7 +117,28 @@ def _load_documents_page_context(db: Session, current_user: User) -> dict:
             for row in admin_rows
         ]
 
+    managed_ids = [doc.id for doc in owned_docs] + [doc["id"] for doc in admin_docs]
+    shares_by_doc: dict[uuid.UUID, list[dict]] = {doc_id: [] for doc_id in managed_ids}
+    if managed_ids:
+        share_rows = db.execute(
+            select(Share, User.email)
+            .join(User, User.id == Share.grantee_id)
+            .where(Share.document_id.in_(managed_ids), Share.revoked_at.is_(None))
+            .order_by(Share.granted_at.desc())
+        ).all()
+        for share_row, grantee_email in share_rows:
+            shares_by_doc[share_row.document_id].append(
+                {
+                    "id": share_row.id,
+                    "grantee_email": grantee_email,
+                    "level": share_row.level.value,
+                }
+            )
+
     return {
+        "upload_extensions": tuple(ALLOWED_EXTENSIONS),
+        "upload_limit": get_settings().max_upload_bytes,
+        "owned_grants": sum(len(shares_by_doc[doc.id]) for doc in owned_docs),
         "owned_docs": owned_docs,
         "shares_by_doc": shares_by_doc,
         "shared_with_me": shared_with_me,

@@ -1,7 +1,9 @@
 """FastAPI application factory, security headers middleware, and public health check."""
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
@@ -11,10 +13,11 @@ from app.db import get_session_factory
 from app.routes import audit, documents, pages, shares
 from app.web import render_template
 
+_ASSETS = Path(__file__).with_name("assets")
 _DEFAULT_CSP = (
     "default-src 'self'; "
     "script-src 'none'; "
-    "style-src 'self' 'unsafe-inline'; "
+    "style-src 'self'; "
     "img-src 'self' data:; "
     "frame-src 'self'; "
     "frame-ancestors 'none'; "
@@ -31,6 +34,14 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
+
+    @application.get("/assets/vault.css")
+    def stylesheet() -> FileResponse:
+        return FileResponse(_ASSETS / "vault.css", media_type="text/css")
+
+    @application.get("/assets/vault-door.webp")
+    def vault_image() -> FileResponse:
+        return FileResponse(_ASSETS / "vault-door.webp", media_type="image/webp")
 
     @application.middleware("http")
     async def security_headers_middleware(request: Request, call_next) -> Response:

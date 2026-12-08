@@ -1,15 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Error {{ status_code }} — TrustVault{% endblock %}
+{% block layout %}access-page{% endblock %}
 {% block content %}
-<div class="card" style="max-width: 520px; margin: 2rem auto;">
-  <h1>Error {{ status_code }}</h1>
+<section class="error-panel"><div class="error-photo" aria-hidden="true"></div><div class="error-copy">
+  <span class="key-tile">{{ icon('lock', 25) }}</span><p class="eyebrow">Request {{ status_code }}</p>
+  <h1>{{ {401:'Log in to continue',403:'Access restricted',404:'Document unavailable',429:'Try again later'}.get(status_code, 'Request unavailable') }}</h1>
   <p>{{ message }}</p>
-  <div class="inline-form">
-    {% if status_code == 401 %}
-      <a class="btn" href="/login">Log in</a>
-    {% else %}
-      <a class="btn" href="/documents">Back to My Documents</a>
-    {% endif %}
-  </div>
-</div>
+  <a class="button primary" href="{{ '/documents' if current_user else '/login' }}">{{ 'Back to My Documents' if current_user else 'Log in' }} {{ icon('arrow', 16) }}</a>
+</div></section>
 {% endblock %}

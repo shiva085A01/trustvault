@@ -370,6 +370,35 @@ def test_g5_owner_audit_scoping_hides_other_users_docs():
     assert "Bob Secret Report" in bob_audit
     assert "denied" in bob_audit
 
+    # Filters must apply inside the existing owner/document scope.
+    denied = bob.get(f"/documents/{bob_doc}/audit?outcome=denied").text
+    assert "alice@example.com" in denied
+    assert "<strong>upload</strong>" not in denied
+    allowed = bob.get(f"/documents/{bob_doc}/audit?outcome=allowed").text
+    assert "<strong>upload</strong>" in allowed
+    assert "alice@example.com" not in allowed
+    assert str(bob_doc) not in alice.get("/audit?outcome=denied").text
+
+
+def test_admin_management_panel_lists_grants_without_offering_content(db_session):
+    admin = signup_user("admin@example.com")
+    db_session.execute(update(User).where(User.email == "admin@example.com").values(is_admin=True))
+    db_session.commit()
+    owner = signup_user("owner@example.com")
+    reviewer = signup_user("reviewer@example.com")
+    doc_id = upload_document(owner)
+    share_id = share_document(owner, doc_id, "reviewer@example.com", "view")
+
+    governance = admin.get("/documents").text
+    assert f'action="/documents/{doc_id}/share"' in governance
+    assert f'action="/documents/{doc_id}/revoke/{share_id}"' in governance
+    assert f'href="/documents/{doc_id}"' not in governance
+    assert f'href="/documents/{doc_id}/download"' not in governance
+    incoming = reviewer.get("/documents").text
+    assert f'href="/documents/{doc_id}"' in incoming
+    assert f'action="/documents/{doc_id}/share"' not in incoming
+    assert f'href="/documents/{doc_id}/download"' not in incoming
+
 
 def test_upload_limits_and_xss_filename_escaping():
     alice = signup_user("alice@example.com")

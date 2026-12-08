@@ -48,3 +48,9 @@ The request was to finish TrustVault against the three PDFs and prepare a GitHub
 - **A configuration test depended on the developer's environment.** The full suite initially failed when the test runner supplied a separate web database login. The fallback test now clears that optional variable before asserting the default. Each PostgreSQL test run also creates its own schema.
 
 The final local run passed 107 tests on PostgreSQL 16. The browser demo used separate owner and reviewer sessions and synthetic data. The earlier hosted evidence remains dated separately in the README.
+
+## 10. Interface redesign with OpenAI Codex, 8 December 2026
+
+The request was to redesign every page with formal visual effects and preserve the hiring challenge's working flows. Codex rebuilt the Jinja templates and CSS and used OpenAI image generation for the vault photograph. Motion uses CSS and respects the device's reduced-motion preference. The stylesheet and photograph have two fixed public routes. Uploads continue to use the protected document routes.
+
+The first mobile layout put the upload form above the library, leaving existing files below the first screen. After inspecting the narrow layout, Codex put the library first and added an upload shortcut. A database regression checks that administrators see grant controls while an ordinary view recipient sees only the reader link. Audit filter tests check both the requested outcome and the owner's existing document scope.

@@ -8,6 +8,8 @@ from app.db import get_db
 from app.main import app
 
 PUBLIC_ALLOWLIST = {
+    ("/assets/vault.css", "GET"),
+    ("/assets/vault-door.webp", "GET"),
     ("/", "GET"),
     ("/healthz", "GET"),
     ("/login", "GET"),

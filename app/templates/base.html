@@ -1,141 +1,37 @@
-<!DOCTYPE html>
+{% from "ui.html" import icon, brand, csrf, alert, empty %}
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142c25">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23142c25'/%3E%3Cpath d='m16 4 10 6v12l-10 6-10-6V10zm-6 9 6 4 6-4m-12 5 6 4 6-4' fill='none' stroke='%23d3ba7b' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/assets/vault.css">
   <title>{% block title %}TrustVault{% endblock %}</title>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --danger: #f87171;
-      --success: #4ade80;
-      --warn: #fbbf24;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    header {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 0.85rem 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-    }
-    .brand { font-weight: 700; font-size: 1.1rem; color: var(--text); }
-    nav { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-    main { max-width: 1080px; margin: 1.5rem auto; padding: 0 1.25rem 3rem; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1.25rem;
-      margin-bottom: 1.25rem;
-      overflow-x: auto;
-    }
-    h1, h2, h3 { margin-top: 0; }
-    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
-    th, td {
-      text-align: left;
-      padding: 0.6rem 0.55rem;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-      font-size: 0.92rem;
-    }
-    th { color: var(--muted); font-weight: 600; }
-    input, select, button {
-      font: inherit;
-      padding: 0.45rem 0.65rem;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-    }
-    button, .btn {
-      background: #0284c7;
-      border-color: #0284c7;
-      color: #fff;
-      cursor: pointer;
-      display: inline-block;
-      padding: 0.42rem 0.8rem;
-      border-radius: 6px;
-      font-size: 0.9rem;
-    }
-    button:hover, .btn:hover { background: #0369a1; text-decoration: none; }
-    .btn-danger { background: #b91c1c; border-color: #b91c1c; }
-    .btn-danger:hover { background: #991b1b; }
-    .btn-secondary { background: #334155; border-color: #475569; }
-    .btn-secondary:hover { background: #475569; }
-    .alert-error {
-      background: rgba(248, 113, 113, 0.14);
-      border: 1px solid var(--danger);
-      color: #fecaca;
-      padding: 0.75rem 1rem;
-      border-radius: 6px;
-      margin-bottom: 1rem;
-    }
-    .badge {
-      display: inline-block;
-      padding: 0.15rem 0.5rem;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-    }
-    .badge-ok { color: var(--success); border-color: var(--success); }
-    .badge-bad { color: var(--danger); border-color: var(--danger); }
-    .badge-warn { color: var(--warn); border-color: var(--warn); }
-    .muted { color: var(--muted); font-size: 0.88rem; }
-    .inline-form { display: inline-flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; overflow-wrap: anywhere; }
-    td code { overflow-wrap: normal; }
-    pre.doc-text {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      padding: 1rem;
-      border-radius: 6px;
-      overflow-x: auto;
-      white-space: pre-wrap;
-    }
-  </style>
 </head>
 <body>
-  <header>
-    <a class="brand" href="/">TrustVault</a>
-    <nav>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="mast-inner">
+      {{ brand() }}
+      <nav class="nav" aria-label="Main navigation">
+        {% if current_user %}
+          {% set audit_page = request.url.path.endswith('/audit') %}
+          <a href="/documents"{% if not audit_page %} aria-current="page"{% endif %}>{{ icon('folder', 16) }} My Documents</a>
+          <a href="/audit"{% if audit_page %} aria-current="page"{% endif %}>{{ icon('ledger', 16) }} Audit Log</a>
+        {% else %}
+          <a href="/login"{% if request.url.path == '/login' %} aria-current="page"{% endif %}>Log in</a>
+          <a href="/signup"{% if request.url.path == '/signup' %} aria-current="page"{% endif %}>Create account {{ icon('arrow', 15) }}</a>
+        {% endif %}
+      </nav>
       {% if current_user %}
-        <span class="muted">
-          {{ current_user.email }}
-          {% if current_user.is_admin %}<span class="badge badge-warn">Admin</span>{% endif %}
-        </span>
-        <a href="/documents">My Documents</a>
-        <a href="/audit">Audit Log</a>
-        <form method="post" action="/logout" class="inline-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn-secondary">Log out</button>
-        </form>
-      {% else %}
-        <a href="/login">Log in</a>
-        <a href="/signup">Sign up</a>
+        <div class="account"><span class="identity">{% if current_user.is_admin %}<b>Admin</b> · {% endif %}{{ current_user.email }}</span>
+          <form method="post" action="/logout">{{ csrf(csrf_token) }}<button class="signout" aria-label="Log out" title="Log out">{{ icon('logout', 18) }}</button></form>
+        </div>
       {% endif %}
-    </nav>
+    </div>
   </header>
-  <main>
-    {% block content %}{% endblock %}
-  </main>
+  <main id="main" tabindex="-1" class="page {% block layout %}{% endblock %}">{% block content %}{% endblock %}</main>
+  <footer class="footer"><div><span>{{ icon('vault', 15) }} TrustVault</span><span>Document access &amp; audit</span></div></footer>
 </body>
 </html>

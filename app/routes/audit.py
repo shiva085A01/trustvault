@@ -10,7 +10,7 @@ from app.audit import verify_audit_chain
 from app.auth.dependencies import require_user
 from app.authz import AuthzAction, DocumentAccess, require_doc_access
 from app.db import get_db
-from app.models import AuditLog, Document, User
+from app.models import AuditLog, AuditOutcome, Document, User
 from app.web import render_template
 
 router = APIRouter()
@@ -32,38 +32,35 @@ def _resolve_email_map(db: Session, rows: list[AuditLog]) -> dict[uuid.UUID, str
 @router.get("/audit")
 def view_audit_log(
     request: Request,
+    outcome: AuditOutcome | None = None,
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Show audit entries for the user's own documents/logins, or all entries for admin."""
     verification = verify_audit_chain(db)
 
-    if current_user.is_admin:
-        stmt = select(AuditLog).order_by(AuditLog.seq.desc()).limit(250)
-    else:
+    stmt = select(AuditLog)
+    if not current_user.is_admin:
         owned_doc_ids = select(Document.id).where(Document.owner_id == current_user.id)
-        stmt = (
-            select(AuditLog)
-            .where(
-                or_(
-                    AuditLog.document_id.in_(owned_doc_ids),
-                    and_(
-                        AuditLog.document_id.is_(None),
-                        or_(
-                            AuditLog.actor_id == current_user.id,
-                            and_(
-                                AuditLog.action == "login",
-                                AuditLog.target_user_id == current_user.id,
-                            ),
+        stmt = stmt.where(
+            or_(
+                AuditLog.document_id.in_(owned_doc_ids),
+                and_(
+                    AuditLog.document_id.is_(None),
+                    or_(
+                        AuditLog.actor_id == current_user.id,
+                        and_(
+                            AuditLog.action == "login",
+                            AuditLog.target_user_id == current_user.id,
                         ),
                     ),
-                )
+                ),
             )
-            .order_by(AuditLog.seq.desc())
-            .limit(250)
         )
 
-    entries = list(db.execute(stmt).scalars().all())
+    if outcome is not None:
+        stmt = stmt.where(AuditLog.outcome == outcome)
+    entries = list(db.scalars(stmt.order_by(AuditLog.seq.desc()).limit(250)).all())
     email_map = _resolve_email_map(db, entries)
 
     return render_template(
@@ -74,6 +71,7 @@ def view_audit_log(
             "email_map": email_map,
             "verification": verification,
             "scoped_doc": None,
+            "outcome": outcome,
         },
         current_user=current_user,
     )
@@ -82,21 +80,16 @@ def view_audit_log(
 @router.get("/documents/{doc_id}/audit")
 def view_document_audit(
     request: Request,
+    outcome: AuditOutcome | None = None,
     access: DocumentAccess = Depends(require_doc_access(AuthzAction.READ_AUDIT)),
     db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """Show audit entries scoped to a single document (owner or admin only)."""
     verification = verify_audit_chain(db)
-    entries = list(
-        db.execute(
-            select(AuditLog)
-            .where(AuditLog.document_id == access.document.id)
-            .order_by(AuditLog.seq.desc())
-            .limit(250)
-        )
-        .scalars()
-        .all()
-    )
+    stmt = select(AuditLog).where(AuditLog.document_id == access.document.id)
+    if outcome is not None:
+        stmt = stmt.where(AuditLog.outcome == outcome)
+    entries = list(db.scalars(stmt.order_by(AuditLog.seq.desc()).limit(250)).all())
     email_map = _resolve_email_map(db, entries)
 
     return render_template(
@@ -107,6 +100,7 @@ def view_document_audit(
             "email_map": email_map,
             "verification": verification,
             "scoped_doc": access.document,
+            "outcome": outcome,
         },
         current_user=access.user,
     )

@@ -1,69 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Audit Log — TrustVault{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>
-    Audit Log
-    {% if scoped_doc %} — {{ scoped_doc.title }}{% endif %}
-  </h1>
-  <p>
-    Chain integrity:
-    {% if verification.valid %}
-      <span class="badge badge-ok">chain verified ✔ ({{ verification.total_entries }} entries)</span>
-    {% else %}
-      <span class="badge badge-bad">chain broken ✖ (broken at seq {{ verification.broken_seq }})</span>
-    {% endif %}
-  </p>
-  <p class="muted">Head hash: <code>{{ verification.head_hash }}</code> | <a href="/audit/verify">JSON verify</a></p>
-</div>
-
-<div class="card">
-  {% if entries %}
-    <table>
-      <thead>
-        <tr>
-          <th>Seq</th>
-          <th>Timestamp (UTC)</th>
-          <th>Actor</th>
-          <th>Action</th>
-          <th>Document</th>
-          <th>Target</th>
-          <th>Outcome</th>
-          <th>Entry Hash</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for entry in entries %}
-        <tr>
-          <td>{{ entry.seq }}</td>
-          <td><code>{{ entry.ts | utc_time }}</code></td>
-          <td>{{ email_map.get(entry.actor_id, entry.actor_id or "anonymous") }}</td>
-          <td><code>{{ entry.action }}</code></td>
-          <td>
-            {% if entry.doc_title_snapshot %}
-              {{ entry.doc_title_snapshot }}<br>
-            {% endif %}
-            {% if entry.document_id %}
-              <code>{{ entry.document_id }}</code>
-            {% else %}
-              <span class="muted">—</span>
-            {% endif %}
-          </td>
-          <td>{{ email_map.get(entry.target_user_id, entry.target_user_id or "—") }}</td>
-          <td>
-            {% if entry.outcome.value == "allowed" %}
-              <span class="badge badge-ok">allowed</span>
-            {% else %}
-              <span class="badge badge-bad">denied</span>
-            {% endif %}
-          </td>
-          <td><code>{{ entry.entry_hash[:12] }}...</code></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">No audit records yet.</p>
-  {% endif %}
-</div>
+{% if scoped_doc %}<a href="/documents" class="back">{{ icon('back', 16) }} My Documents</a>{% endif %}
+<header class="workspace-banner"><div><p class="eyebrow on-dark">{{ icon('ledger', 16) }} Activity register</p><h1>Audit Log</h1>
+<p>{{ scoped_doc.title if scoped_doc else ('Events across all accounts and documents.' if current_user.is_admin else 'Your account activity and the history of your documents.') }}</p></div></header>
+<section class="chain panel" aria-label="Audit chain integrity">
+  <span class="chain-symbol {{ 'failed' if not verification.valid }}">{{ icon('shield' if verification.valid else 'alert', 27) }}</span>
+  <div><p class="eyebrow">Chain integrity</p><strong class="{{ 'failed' if not verification.valid }}">{{ 'chain verified' if verification.valid else 'chain broken' }}</strong>
+    <small>{% if verification.valid %}{{ verification.total_entries }} entries in the full chain{% else %}First mismatch at sequence {{ verification.broken_seq }}{% endif %}</small></div>
+  <div class="head-hash"><span class="eyebrow">Head hash</span><code>{{ verification.head_hash }}</code></div>
+  <a class="button outline" href="/audit/verify">Verify JSON {{ icon('arrow', 15) }}</a>
+</section>
+<section class="panel audit-panel">
+  <header class="section-head"><div><h2>Event history</h2><p class="help">Latest 250 matching events · UTC</p></div>
+    {% set audit_url = '/documents/' ~ scoped_doc.id ~ '/audit' if scoped_doc else '/audit' %}
+    <nav class="filters" aria-label="Filter by outcome">
+      {% for value, label in [('', 'All'), ('allowed', 'Allowed'), ('denied', 'Denied')] %}
+      <a href="{{ audit_url }}{{ '?outcome=' ~ value if value else '' }}"{% if value == (outcome.value if outcome else '') %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+  </header>
+  {% if entries %}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Event / UTC</th><th scope="col">Actor / target</th><th scope="col">Document</th><th scope="col">Outcome</th><th scope="col">Entry hash</th></tr></thead>
+    <tbody>{% for entry in entries %}<tr>
+      <td data-label="Event"><strong>{{ entry.action|replace('_', ' ') }}</strong><small>#{{ entry.seq }} · {{ entry.ts|utc_time }}</small></td>
+      <td data-label="Actor"><span>{{ email_map.get(entry.actor_id, entry.actor_id or "anonymous") }}</span>{% if entry.target_user_id %}<small>To {{ email_map.get(entry.target_user_id, entry.target_user_id) }}</small>{% endif %}</td>
+      <td data-label="Document">{{ entry.doc_title_snapshot or '—' }}{% if entry.document_id %}<small><code>{{ entry.document_id }}</code></small>{% endif %}</td>
+      <td data-label="Outcome"><span class="badge {{ 'bad' if entry.outcome.value == 'denied' }}">{{ entry.outcome.value }}</span></td>
+      <td data-label="Entry hash"><details class="hash"><summary>{{ entry.entry_hash[:10] }}…</summary><code>{{ entry.entry_hash }}</code></details></td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}{{ empty('ledger', 'No matching audit records.') }}{% endif %}
+</section>
 {% endblock %}

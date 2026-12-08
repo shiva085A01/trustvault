@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block layout %}access-page{% endblock %}
+{% block content %}
+<div class="access-grid">
+  <section class="vault-photo" aria-label="Secure document sharing">
+    <div class="plate">{{ icon('shield', 16) }} Document security</div>
+    <div class="photo-copy"><div class="gold-rule"></div><h2>The document<br><em>vault.</em></h2>
+      <p>Decide who can read each file, grant downloads, and trace every access.</p>
+    </div>
+  </section>
+  <section class="access-panel">
+    <div class="access-inner">
+      <span class="key-tile">{{ icon('key', 25) }}</span>
+      <p class="eyebrow">Account access</p>
+      <h1>{{ 'Create account' if registering else 'Welcome back.' }}</h1>
+      <p class="lede">{{ 'Set up your private document workspace.' if registering else 'Log in to your document workspace.' }}</p>
+      {{ alert(error) }}
+      <form method="post" action="{{ '/signup' if registering else '/login' }}" class="access-form">
+        {{ csrf(csrf_token) }}
+        <label for="email">Email address</label>
+        <div class="input-wrap">{{ icon('mail', 18) }}<input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" placeholder="you@example.com" required></div>
+        <label for="password">Password</label>
+        <div class="input-wrap">{{ icon('lock', 18) }}<input id="password" name="password" type="password" autocomplete="{{ 'new-password' if registering else 'current-password' }}" placeholder="{{ 'Choose a password' if registering else 'Enter your password' }}" {% if registering %}minlength="12" maxlength="128" aria-describedby="password-help"{% endif %} required></div>
+        {% if registering %}<small id="password-help">Use 12–128 characters.</small>{% endif %}
+        <button class="button primary wide" type="submit">{{ 'Create account' if registering else 'Log in' }} {{ icon('arrow', 18) }}</button>
+      </form>
+      <p class="switch-account">{% if registering %}Already have an account? <a href="/login">Log in</a>{% else %}New to TrustVault? <a href="/signup">Create an account</a>{% endif %}</p>
+    </div>
+  </section>
+</div>
+<section class="principles" aria-label="How TrustVault handles documents">
+  {% for symbol, title, detail in [
+    ('lock','Private uploads','Only you have access when a file is uploaded.'),
+    ('share','Controlled sharing','Choose view or download access for each recipient.'),
+    ('ledger','Verifiable history','Review time-stamped activity and check its hash chain.')
+  ] %}
+    <article>{{ icon(symbol, 25) }}<div><h3>{{ title }}</h3><p>{{ detail }}</p></div></article>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -1,34 +1,23 @@
 {% extends "base.html" %}
 {% block title %}{{ doc.title }} — TrustVault{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>{{ doc.title }}</h1>
-  <p class="muted">
-    Filename: <code>{{ doc.filename }}</code> |
-    Type: <code>{{ doc.mime }}</code> |
-    Size: {{ doc.size }} bytes |
-    SHA-256: <code>{{ doc.sha256[:16] }}...</code>
-  </p>
-  <div class="inline-form" style="margin-bottom: 1rem;">
-    <a class="btn btn-secondary" href="/documents">Back to My Documents</a>
-    {% if can_download %}
-      <a class="btn" href="/documents/{{ doc.id }}/download">Download Attachment</a>
-    {% else %}
-      <span class="badge badge-warn">View-only access (download disabled)</span>
-    {% endif %}
-  </div>
-
-  {% if text_preview is not none %}
-    <h3>Text Preview</h3>
-    <pre class="doc-text">{{ text_preview }}</pre>
-  {% elif is_image %}
-    <h3>Image Preview</h3>
-    <img src="/documents/{{ doc.id }}/inline" alt="{{ doc.title }}" style="max-width: 100%; border: 1px solid var(--border); border-radius: 6px;">
-  {% elif is_pdf %}
-    <h3>Sandboxed PDF Preview</h3>
-    <iframe src="/documents/{{ doc.id }}/inline" title="{{ doc.title }}" style="width: 100%; height: 640px; border: 1px solid var(--border); border-radius: 6px; background: #fff;"></iframe>
-  {% else %}
-    <p class="muted">Inline preview is disabled for this file type for security. Download is required to inspect contents.</p>
-  {% endif %}
+<a class="back" href="/documents">{{ icon('back', 16) }} My Documents</a>
+<header class="workspace-banner"><div><p class="eyebrow on-dark">{{ icon('file', 16) }} Document reader</p><h1>{{ doc.title }}</h1><p>{{ doc.filename }}</p></div></header>
+<div class="reader-grid">
+  <section class="panel preview">
+    <header class="section-head"><h2>File preview</h2><span class="badge">{{ doc.filename.rsplit('.', 1)[-1]|upper }}</span></header>
+    {% if text_preview is not none %}<pre class="doc-text">{{ text_preview }}</pre>
+    {% elif is_image %}<div class="image-mat"><img src="/documents/{{ doc.id }}/inline" alt="{{ doc.title }}"></div>
+    {% elif is_pdf %}<iframe class="pdf" src="/documents/{{ doc.id }}/inline{% if not can_download %}#toolbar=0{% endif %}" title="PDF preview of {{ doc.title }}"></iframe>
+    {% else %}{{ empty('file', 'This format has no inline preview.' ~ (' Download the file to open it.' if can_download else ' Contact the owner to request download access.')) }}{% endif %}
+  </section>
+  <aside class="panel record"><header class="section-head"><h2>File details</h2>{{ icon('file') }}</header>
+    <dl><dt>Your access</dt><dd><span class="badge">{{ 'Owner' if current_user.id == doc.owner_id else ('View and download' if can_download else 'View only') }}</span></dd>
+    <dt>File size</dt><dd>{{ doc.size|filesizeformat(true) }}{% if doc.size >= 1024 %} · {{ doc.size }} bytes{% endif %}</dd><dt>File type</dt><dd>{{ doc.mime }}</dd>
+    <dt>Uploaded (UTC)</dt><dd>{{ doc.created_at | utc_time }}</dd>
+    <dt>SHA-256 fingerprint</dt><dd><code>{{ doc.sha256 }}</code></dd></dl>
+    {% if can_download %}<a class="button primary wide" href="/documents/{{ doc.id }}/download">Download Attachment {{ icon('download', 16) }}</a>{% endif %}
+    {% if current_user.id == doc.owner_id or current_user.is_admin %}<a class="record-link" href="/documents/{{ doc.id }}/audit">{{ icon('ledger', 16) }} Document audit</a>{% endif %}
+  </aside>
 </div>
 {% endblock %}

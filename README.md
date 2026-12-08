@@ -9,10 +9,10 @@ TrustVault lets an owner share a private file with a colleague, choose whether t
 ## Try it with two accounts
 
 1. Sign up in two separate browser profiles. Use one account as the owner and one as the reviewer.
-2. Upload a small text file as the owner. It appears under **Owned by Me** as private. Share it with the reviewer's registered email at **view** level.
+2. Upload a small text file as the owner. It appears under **Owned by Me** as private. Open **Manage access**, enter the reviewer's registered email, and choose **View only**.
 3. Refresh **My Documents** as the reviewer. Open the file under **Shared with Me** and keep that tab open.
-4. Change the grant to **download** as the owner. Refresh the reviewer's tab and use **Download Attachment**.
-5. Revoke the grant as the owner. Refresh the saved document URL as the reviewer. The server returns 404. Open **Audit** on the owner's document to see the download, revoke and denied view, with timestamps in UTC.
+4. Open **Manage access** again, enter the same recipient, choose **View and download**, and click **Share**. Refresh the reviewer's tab and use **Download Attachment**.
+5. Use **Revoke** beside the recipient. Refresh the saved document URL as the reviewer. The server returns 404. Open **Document audit** from the owner's **Manage access** panel to see the download, revoke and denied view in UTC. Select **Denied** to isolate the failed access.
 
 ## Run locally
 
@@ -85,7 +85,9 @@ The [submission health workflow](.github/workflows/deployment-health.yml) reques
 
 On 7 December 2026, 107 tests passed against PostgreSQL 16 on Windows, and Ruff passed its lint and format checks. A separate non-owner database login exercised upload, sharing, download, revocation and chain verification with the documented runtime grants.
 
-Two independent Chrome sessions exercised signup, login, upload, both permission levels, download, revocation and the owner audit. The downloaded bytes matched the original. The GIF above shows this local run. A fresh Chrome profile also reached the existing Render login and signup pages, and its public health check returned `{"status":"ok","db":"ok"}`.
+Two independent Chrome sessions exercised signup, login, upload, both permission levels, download, revocation and the owner audit. The downloaded bytes matched the original. A fresh Chrome profile also reached the existing Render login and signup pages, and its public health check returned `{"status":"ok","db":"ok"}`.
+
+On 8 December 2026, the redesigned interface passed 108 tests on a disposable local PostgreSQL 16 database. The GIF shows the new interface using two local Chrome sessions. Browser checks covered widths from 320 to 1320 pixels, keyboard navigation, reduced motion, the two-account sharing flow, and the outcome filter. The recipient's download matched the upload and the saved URL returned 404 on the first request after revocation. The sample image decoded and Chrome rendered the sample PDF inside the reader.
 
 The following output was recorded for the earlier hosted revision in commit `0fa4d34`. The recorded head identifies the prefix ending at entry 14. New activity changes the current head.
 
@@ -109,4 +111,4 @@ Summary: 9/9 checks passed.
 - A reviewer can retain content already displayed or downloaded. Revocation controls subsequent server requests. PDF, PNG, JPEG and plain text can be previewed. Other allowed formats show metadata and require download permission to inspect their contents.
 - Login and signup rate limits are per server process. A multi-worker deployment needs a shared counter. Configure Uvicorn to trust only the deployment's actual reverse proxies when resolving client IPs.
 - The audit page displays the most recent 250 matching events. The verifier checks the entire chain. An administrator with control of the database can replace or truncate history and recompute hashes. Independent saved checkpoints help detect changes to an earlier prefix.
-- This revision's GitHub CI run and deployed browser walkthrough are pending publication. The public browser check used a fresh profile on the development machine. The challenge also asks for a check from a second device.
+- The 8 December redesign has been verified locally. Its hosted checks and the challenge's second-device check are pending.

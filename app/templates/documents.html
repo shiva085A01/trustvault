@@ -1,164 +1,91 @@
 {% extends "base.html" %}
 {% block title %}My Documents — TrustVault{% endblock %}
+
+{% macro management(doc, grants) %}
+<details class="manage">
+  <summary>Manage access {{ icon('chevron', 15) }}</summary>
+  <div class="manage-body">
+    <form class="share-form" method="post" action="/documents/{{ doc.id }}/share">
+      {{ csrf(csrf_token) }}
+      <label>Recipient email<input name="email" type="email" placeholder="colleague@example.com" required></label>
+      <label>Permission level<select name="level"><option value="view">View only</option><option value="download">View and download</option></select></label>
+      <button class="button primary">Share</button>
+    </form>
+    {% if grants %}
+    <ul class="grant-list">
+      {% for grant in grants %}<li><span>{{ grant.grantee_email }} <span class="badge">{{ grant.level }}</span></span>
+        <form method="post" action="/documents/{{ doc.id }}/revoke/{{ grant.id }}">{{ csrf(csrf_token) }}<button class="text-action danger">Revoke</button></form>
+      </li>{% endfor %}
+    </ul>
+    {% else %}<p class="help">No active recipients.</p>{% endif %}
+    <div class="manage-foot">
+      <a href="/documents/{{ doc.id }}/audit">{{ icon('ledger', 15) }} Document audit</a>
+      <details class="delete-menu"><summary>Delete document</summary>
+        <form method="post" action="/documents/{{ doc.id }}/delete">{{ csrf(csrf_token) }}<p>Delete this file and revoke all grants? Its audit history will be retained.</p><button class="button destructive">Confirm delete</button></form>
+      </details>
+    </div>
+  </div>
+</details>
+{% endmacro %}
+
+{% macro file_card(doc, kind) %}
+{% set grants = shares_by_doc.get(doc.id, []) %}
+<article class="file-card">
+  <div class="file-info">
+    <span class="file-tile">{{ icon('file', 24) }}</span>
+    <div class="file-name"><h3>{% if kind == 'admin' %}{{ doc.title }}{% else %}<a href="/documents/{{ doc.id }}">{{ doc.title }}</a>{% endif %}</h3>
+      <p>{{ doc.filename }} <span aria-hidden="true">·</span> {{ doc.size | filesizeformat(true) }}</p>
+    </div>
+    {% if kind == 'shared' %}<span class="badge">{{ 'View only' if doc.level == 'view' else 'Download' }}</span>
+    {% else %}<span class="badge {{ 'shared-badge' if grants else '' }}">{{ icon('share' if grants else 'lock', 12) }} {{ (grants|length ~ ' shared') if grants else 'Private' }}</span>{% endif %}
+  </div>
+  {% if kind != 'owned' %}<p class="owner-line">Owner <strong>{{ doc.owner_email }}</strong></p>{% endif %}
+  {% if kind != 'admin' %}
+    <div class="file-links"><a href="/documents/{{ doc.id }}">View {{ icon('arrow', 14) }}</a>
+    {% if kind == 'owned' or doc.level == 'download' %}<a href="/documents/{{ doc.id }}/download">{{ icon('download', 14) }} Download</a>{% endif %}</div>
+  {% endif %}
+  {% if kind != 'shared' %}{{ management(doc, grants) }}{% endif %}
+</article>
+{% endmacro %}
+
 {% block content %}
-<h1>My Documents</h1>
-
-{% if error %}
-  <div class="alert-error">{{ error }}</div>
-{% endif %}
-
-<div class="card">
-  <h2>Upload Document</h2>
-  <p class="muted">Private by default (owner only). Allowed types: pdf, png, jpg, txt, csv, json, docx, xlsx, zip (max 10 MB).</p>
-  <form method="post" action="/documents/upload" enctype="multipart/form-data" class="inline-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="text" name="title" aria-label="Document title" placeholder="Title (optional)" maxlength="200">
-    <input type="file" name="file" aria-label="Document file" required>
-    <button type="submit">Upload</button>
-  </form>
+<section class="workspace-banner">
+  <div><p class="eyebrow on-dark">{{ icon('vault', 15) }} Document workspace</p><h1>My Documents</h1>
+  <p>Manage your files, sharing permissions, and incoming documents.</p>
+  <a class="mobile-upload" href="#upload">{{ icon('upload', 15) }} Upload document</a></div>
+</section>
+{{ alert(error) }}
+<div class="metrics" aria-label="Workspace summary">
+  {% for target, symbol, total, label in [('#owned','folder',owned_docs|length,'Owned by me'),('#shared','inbox',shared_with_me|length,'Shared with me'),('#owned','share',owned_grants,'Active grants on my files')] %}
+  <a href="{{ target }}">{{ icon(symbol, 22) }}<span><strong>{{ total }}</strong><small>{{ label }}</small></span></a>
+  {% endfor %}
 </div>
-
-<div class="card">
-  <h2>Owned by Me ({{ owned_docs|length }})</h2>
-  {% if owned_docs %}
-    <table>
-      <thead>
-        <tr>
-          <th>Document</th>
-          <th>Actions</th>
-          <th>Active Shares</th>
-          <th>Share with User</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for doc in owned_docs %}
-        <tr>
-          <td>
-            <strong>{{ doc.title }}</strong><br>
-            <span class="muted">{{ doc.filename }} ({{ doc.size }} bytes, {{ doc.mime }})</span><br>
-            <code>{{ doc.id }}</code>
-          </td>
-          <td>
-            <div class="inline-form">
-              <a class="btn" href="/documents/{{ doc.id }}">View</a>
-              <a class="btn btn-secondary" href="/documents/{{ doc.id }}/download">Download</a>
-              <a class="btn btn-secondary" href="/documents/{{ doc.id }}/audit">Audit</a>
-              <form method="post" action="/documents/{{ doc.id }}/delete" class="inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="btn-danger">Delete</button>
-              </form>
-            </div>
-          </td>
-          <td>
-            {% set doc_shares = shares_by_doc.get(doc.id, []) %}
-            {% if doc_shares %}
-              {% for sh in doc_shares %}
-                <div style="margin-bottom: 0.35rem;">
-                  <span>{{ sh.grantee_email }}</span>
-                  <span class="badge">{{ sh.level }}</span>
-                  <form method="post" action="/documents/{{ doc.id }}/revoke/{{ sh.id }}" class="inline-form">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="btn-danger">Revoke</button>
-                  </form>
-                </div>
-              {% endfor %}
-            {% else %}
-              <span class="muted">Private</span>
-            {% endif %}
-          </td>
-          <td>
-            <form method="post" action="/documents/{{ doc.id }}/share" class="inline-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="email" name="email" aria-label="Recipient email" placeholder="user@example.com" required>
-              <select name="level" aria-label="Permission level">
-                <option value="view">view</option>
-                <option value="download">download</option>
-              </select>
-              <button type="submit">Share</button>
-            </form>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">No owned documents yet.</p>
-  {% endif %}
+<div class="workspace-grid">
+  <div class="library">
+    <section class="panel" id="owned"><header class="section-head"><h2>Owned by Me</h2><span class="count">{{ owned_docs|length }}</span></header>
+      {% for doc in owned_docs %}{{ file_card(doc, 'owned') }}{% else %}{{ empty('folder', 'Your uploaded documents will appear here.') }}{% endfor %}
+    </section>
+    <section class="panel" id="shared"><header class="section-head"><h2>Shared with Me</h2><span class="count">{{ shared_with_me|length }}</span></header>
+      {% for doc in shared_with_me %}{{ file_card(doc, 'shared') }}{% else %}{{ empty('inbox', 'Documents shared with your account will appear here.') }}{% endfor %}
+    </section>
+    {% if current_user.is_admin %}
+    <section class="panel"><header class="section-head"><div><p class="eyebrow">Administrator</p><h2>Document governance</h2></div></header>
+      <p class="section-note">Manage other owners’ grants, inspect the audit history, or delete a document. File previews require a separate grant.</p>
+      {% for doc in admin_docs %}{{ file_card(doc, 'admin') }}{% else %}{{ empty('shield', 'No documents from other owners.') }}{% endfor %}
+    </section>{% endif %}
+  </div>
+  <aside class="panel upload-panel" id="upload">
+    <div class="section-head"><h2>Upload document</h2>{{ icon('upload', 23) }}</div>
+    <form method="post" action="/documents/upload" enctype="multipart/form-data" class="stack">
+      {{ csrf(csrf_token) }}
+      <label for="doc-file">Document file</label>
+      <div class="file-picker"><input id="doc-file" name="file" type="file" accept="{{ upload_extensions|join(',') }}" required></div>
+      <small>Up to {{ upload_limit|filesizeformat(true) }} · {{ upload_extensions|join(', ')|replace('.', '')|upper }}</small>
+      <label for="doc-title">Document title <span class="optional">(optional)</span></label>
+      <input id="doc-title" name="title" placeholder="Use filename by default" maxlength="200">
+      <button class="button primary wide">Upload {{ icon('upload', 17) }}</button>
+    </form>
+    <p class="secure-note">{{ icon('lock', 16) }} Private until you grant access.</p>
+  </aside>
 </div>
-
-<div class="card">
-  <h2>Shared with Me ({{ shared_with_me|length }})</h2>
-  {% if shared_with_me %}
-    <table>
-      <thead>
-        <tr>
-          <th>Document</th>
-          <th>Owner</th>
-          <th>Granted Level</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for item in shared_with_me %}
-        <tr>
-          <td>
-            <strong>{{ item.title }}</strong><br>
-            <span class="muted">{{ item.filename }} ({{ item.size }} bytes)</span><br>
-            <code>{{ item.id }}</code>
-          </td>
-          <td>{{ item.owner_email }}</td>
-          <td><span class="badge">{{ item.level }}</span></td>
-          <td>
-            <div class="inline-form">
-              <a class="btn" href="/documents/{{ item.id }}">View</a>
-              {% if item.level == "download" %}
-                <a class="btn btn-secondary" href="/documents/{{ item.id }}/download">Download</a>
-              {% endif %}
-            </div>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">No documents have been shared with you.</p>
-  {% endif %}
-</div>
-
-{% if current_user.is_admin %}
-<div class="card">
-  <h2>Admin Governance (Metadata Only — Least Privilege)</h2>
-  <p class="muted">Admins can inspect audit logs or delete policy-violating documents, but cannot read file bytes unless explicitly shared.</p>
-  {% if admin_docs %}
-    <table>
-      <thead>
-        <tr>
-          <th>Document</th>
-          <th>Owner</th>
-          <th>Governance</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for doc in admin_docs %}
-        <tr>
-          <td><strong>{{ doc.title }}</strong> (<code>{{ doc.id }}</code>)</td>
-          <td>{{ doc.owner_email }}</td>
-          <td>
-            <div class="inline-form">
-              <a class="btn btn-secondary" href="/documents/{{ doc.id }}/audit">Audit</a>
-              <form method="post" action="/documents/{{ doc.id }}/delete" class="inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="btn-danger">Delete</button>
-              </form>
-            </div>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">No other users' documents.</p>
-  {% endif %}
-</div>
-{% endif %}
 {% endblock %}
