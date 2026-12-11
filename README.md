@@ -6,6 +6,8 @@ TrustVault lets an owner share a private file with a colleague, choose whether t
 
 ![Browser walkthrough showing a private upload, a view grant, an attachment download, revocation and the owner's audit trail](docs/trustvault-demo.gif)
 
+[Local homepage design](docs/home-1440.png) · [Mobile homepage](docs/home-390.png). These previews and the walkthrough show the approved navy-and-cyan interface. Deployment status is tracked separately by GitHub Actions and Render.
+
 ## Try it with two accounts
 
 1. Sign up in two separate browser profiles. Use one account as the owner and one as the reviewer.

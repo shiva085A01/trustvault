@@ -47,10 +47,11 @@ def _is_valid_email(email: str) -> bool:
 
 
 @router.get("/")
-def home(user: User | None = Depends(get_optional_user)) -> RedirectResponse:
-    """Redirect signed-in users to My Documents and guests to login."""
-    target = "/documents" if user is not None else "/login"
-    return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
+def home(request: Request, user: User | None = Depends(get_optional_user)) -> Response:
+    """Introduce the workspace to guests; preserve the signed-in landing."""
+    if user is not None:
+        return RedirectResponse(url="/documents", status_code=status.HTTP_303_SEE_OTHER)
+    return render_template(request, "home.html", {})
 
 
 @router.get("/signup")

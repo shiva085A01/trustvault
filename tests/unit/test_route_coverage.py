@@ -76,3 +76,19 @@ def test_security_headers_and_unauthenticated_401():
         assert docs_resp.status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+def test_homepage_has_public_account_entry_points():
+    def _no_db():
+        yield None
+
+    app.dependency_overrides[get_db] = _no_db
+    try:
+        with TestClient(app) as client:
+            response = client.get("/", follow_redirects=False)
+        assert response.status_code == 200
+        assert 'href="/signup"' in response.text
+        assert 'href="/login"' in response.text
+        assert "script-src 'none'" in response.headers["content-security-policy"]
+    finally:
+        app.dependency_overrides.clear()

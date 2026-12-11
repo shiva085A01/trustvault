@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% block layout %}access-page{% endblock %}
+{% block body_class %}auth-shell{% endblock %}
 {% block content %}
-<div class="access-grid">
+<div class="vault-photo" aria-hidden="true"></div><div class="access-grid">
   <section class="access-panel" aria-labelledby="access-title">
     <div class="access-inner">
-      <span class="key-tile">{{ icon('key', 25) }}</span>
-      <p class="eyebrow">Account access</p>
-      <h1 id="access-title">{{ 'Create account' if registering else 'Welcome back.' }}</h1>
+      <span class="key-tile">{{ icon('vault', 25) }}</span>
+      <p class="eyebrow">YOUR PRIVATE WORKSPACE</p>
+      <h1 id="access-title">{{ 'Create account' if registering else 'Welcome back' }}</h1>
       <p class="lede">{{ 'Set up your private document workspace.' if registering else 'Log in to your document workspace.' }}</p>
       {{ alert(error) }}
       <form method="post" action="{{ '/signup' if registering else '/login' }}" class="access-form">
@@ -19,12 +20,6 @@
         <button class="button primary wide" type="submit">{{ 'Create account' if registering else 'Log in' }} {{ icon('arrow', 18) }}</button>
       </form>
       <p class="switch-account">{% if registering %}Already have an account? <a href="/login">Log in</a>{% else %}New to TrustVault? <a href="/signup">Create an account</a>{% endif %}</p>
-    </div>
-  </section>
-  <section class="vault-photo" aria-label="Secure document sharing">
-    <div class="plate">{{ icon('shield', 16) }} Document security</div>
-    <div class="photo-copy"><div class="gold-rule"></div><h2>The document<br><em>vault.</em></h2>
-      <p>Decide who can read each file, grant downloads, and trace every access.</p>
     </div>
   </section>
 </div>

@@ -24,7 +24,7 @@
     <tbody>{% for entry in entries %}<tr>
       <td data-label="Event"><strong>{{ entry.action|replace('_', ' ') }}</strong><small>#{{ entry.seq }} · {{ entry.ts|utc_time }}</small></td>
       <td data-label="Actor"><span>{{ email_map.get(entry.actor_id, entry.actor_id or "anonymous") }}</span>{% if entry.target_user_id %}<small>To {{ email_map.get(entry.target_user_id, entry.target_user_id) }}</small>{% endif %}</td>
-      <td data-label="Document">{{ entry.doc_title_snapshot or '—' }}{% if entry.document_id %}<small><code>{{ entry.document_id }}</code></small>{% endif %}</td>
+      <td data-label="Document"><span>{{ entry.doc_title_snapshot or '—' }}</span>{% if entry.document_id %}<small><code>{{ entry.document_id }}</code></small>{% endif %}</td>
       <td data-label="Outcome"><span class="badge {{ 'bad' if entry.outcome.value == 'denied' }}">{{ entry.outcome.value }}</span></td>
       <td data-label="Entry hash"><details class="hash"><summary>{{ entry.entry_hash[:10] }}…</summary><code>{{ entry.entry_hash }}</code></details></td>
     </tr>{% endfor %}</tbody></table></div>

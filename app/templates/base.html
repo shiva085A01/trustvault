@@ -4,12 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#142c25">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23142c25'/%3E%3Cpath d='m16 4 10 6v12l-10 6-10-6V10zm-6 9 6 4 6-4m-12 5 6 4 6-4' fill='none' stroke='%23d3ba7b' stroke-width='2'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#0d1d36">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23103954'/%3E%3Cpath d='m16 4 10 6v12l-10 6-10-6V10zm-6 9 6 4 6-4m-12 5 6 4 6-4' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/assets/vault.css">
   <title>{% block title %}TrustVault{% endblock %}</title>
 </head>
-<body>
+<body class="{{ 'workspace-shell' if current_user else '' }} {% block body_class %}{% endblock %}">
   <a class="skip" href="#main">Skip to content</a>
   <header class="mast">
     <div class="mast-inner">
@@ -20,6 +20,7 @@
           <a href="/documents"{% if not audit_page %} aria-current="page"{% endif %}>{{ icon('folder', 16) }} My Documents</a>
           <a href="/audit"{% if audit_page %} aria-current="page"{% endif %}>{{ icon('ledger', 16) }} Audit Log</a>
         {% else %}
+          <a href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>Home</a>
           <a href="/login"{% if request.url.path == '/login' %} aria-current="page"{% endif %}>Log in</a>
           <a href="/signup"{% if request.url.path == '/signup' %} aria-current="page"{% endif %}>Create account {{ icon('arrow', 15) }}</a>
         {% endif %}
